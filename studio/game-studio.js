@@ -240,6 +240,7 @@
     el.addEventListener(eventType,()=>{
       const c=current();
       if(!game.isGameCard(c)&&!(c?.template==='Standard'&&['accent','useTypeColor'].includes(key)))return;
+      const assemblyBefore=MNC_ASSEMBLY.groupFor(state,c)?.kind==='mega'?deep(c):null;
       const value=el.type==='checkbox'?el.checked:el.type==='range'?Number(el.value):key==='sidekickPartner'?el.value.trim():el.value;
       if(key==='sourceAssetId')setCardArtwork(c,value);
       else if(key==='releaseReady'){
@@ -268,6 +269,7 @@
         syncColors(c);
         if(key==='surface')window.MNC_syncFrontStudio?.();
       }
+      if(assemblyBefore)MNC_ASSEMBLY.propagate(state,c,assemblyBefore);
       updateCatalogLabel(c);
       persist();if(game.isGameCard(c))setInspectorStatus(c);drawStudioPreview();
       if(key==='sourceAssetId')refreshStudio();

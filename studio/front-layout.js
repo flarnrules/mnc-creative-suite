@@ -276,7 +276,7 @@ globalThis.MNC_FRONT = (() => {
         {size:19,weight:400,family:'Georgia, serif',italic:true,color:quiet,width:520});
       return;
     }
-    const type=card.family==='Mega'?(globalThis.MNC_ASSEMBLY?.partLabel(card)||'Unlinked part'):
+    const type=card.family==='Mega'?(card.roleSubtype?.trim()||globalThis.MNC_ASSEMBLY?.partLabel(card)||'Unlinked part'):
       card.family==='Jupie Award'?[card.roleSubtype||card.subtype,card.jupieSeason?'S'+String(card.jupieSeason).replace(/^S/i,''):''].filter(Boolean).join(' · '):
       card.roleSubtype||(standard&&!/^episode\b/i.test(card.subtype||'')?card.subtype:'');
     heading('family',String(card.family||'Card').toUpperCase(),y-(standard?29:34),

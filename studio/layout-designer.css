@@ -376,3 +376,17 @@ main:has(#layoutDesigner.active) {
 .ld-join-label {display:block;min-width:0;max-width:100%;font-size:11px;line-height:1.15;text-align:center;white-space:normal;overflow-wrap:anywhere;}
 .ld-artboard:has(.ld-selection[data-layer="border"][data-joined="true"]:not([hidden])) canvas {cursor:default;}
 .ld-artboard.ld-joined-card canvas {border-radius:0;}
+
+/* Mega assembly editing */
+.ld-assembly-row{display:flex;align-items:center;width:max-content;gap:0;}
+.ld-assembly-row .ld-artboard{flex:none;}
+.ld-assembly-peer{position:relative;flex:none;width:var(--ld-card-width,375px);padding:0;border:0;background:transparent;border-radius:0;cursor:pointer;}
+.ld-assembly-peer canvas{display:block;width:100%;height:auto;aspect-ratio:5/7;}
+.ld-assembly-peer:focus-visible{outline:2px solid #e6c98a;outline-offset:2px;}
+.ld-assembly-peer span{position:absolute;inset:40% 0 auto;}
+.mega-edit-links{padding:8px;border:1px solid #586172;border-radius:8px;margin:4px 0;}
+.mega-edit-links summary{cursor:pointer;font-weight:600;}
+.mega-edit-links p{font-size:12px;}
+.mega-edit-link{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;}
+.mega-edit-link input{width:auto;flex:none;}
+#ldAssemblyTools[hidden],#assemblyEditLinks[hidden]{display:none!important;}

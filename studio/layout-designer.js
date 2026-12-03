@@ -13,6 +13,7 @@
   let activeId='',selected='art',layers=[],listSignature='',drag=null,requested=0,queued=false;
   let mode='properties',lockRatio=true,lockArtRatio=false;
   let typeDraft=null;
+  let assemblyView=false, assemblyGroupId='', assemblyRow=null;
   const editingSharedFooter=()=>typeDraft?.kind==='footer';
   const editingCharacterFooter=()=>editingSharedFooter()&&typeDraft.footerMode==='character';
 
@@ -60,6 +61,7 @@
 
   function syncSharedEdit(card,before){
     if(card===typeDraft?.card||!MNC_ASSEMBLY.groupFor(state,card))return;
+    MNC_ASSEMBLY.propagate(state,card,before);
     const fields=Object.fromEntries(MNC_ASSEMBLY.artworkKeys.filter(key=>json(before[key])!==json(card[key])).map(key=>[key,card[key]]));
     if(Object.keys(fields).length)MNC_ASSEMBLY.updateArtwork(state,card,fields);
     if(MNC_ASSEMBLY.borderFingerprint(before)!==MNC_ASSEMBLY.borderFingerprint(card))MNC_ASSEMBLY.updateBorder(state,card);
@@ -229,6 +231,7 @@
         if(token!==requested||activeTab!=='layoutDesigner')return;
         canvas.getContext('2d').clearRect(0,0,CW,CH);
         canvas.getContext('2d').drawImage(preview,0,0);
+        drawAssemblyPeers(card,token);
       }catch(error){
         if(token===requested)message('The front could not be rendered. '+error.message);
         console.error(error);
@@ -239,8 +242,11 @@
   function fit(){
     if(!stage.clientWidth||!stage.clientHeight)return;
     const scale=zoom.value,compact=compactWorkspace?.matches;
-    const width=scale==='fit'?Math.min(stage.clientWidth-(compact?20:40),(stage.clientHeight-(compact?12:32))*CW/CH,900):Number(scale)*CW;
-    board.style.setProperty('--ld-card-width',Math.max(compact?32:80,Math.floor(width))+'px');
+    const columns=assemblyView&&assemblyRow?3:1;
+    const width=scale==='fit'?Math.min((stage.clientWidth-(compact?20:40))/columns,(stage.clientHeight-(compact?12:32))*CW/CH,900):Number(scale)*CW;
+    const value=Math.max(compact?32:80,Math.floor(width))+'px';
+    board.style.setProperty('--ld-card-width',value);
+    if(assemblyRow)assemblyRow.style.setProperty('--ld-card-width',value);
   }
 
   function revealZoomedLayer(){
@@ -435,6 +441,11 @@
   }
 
   function typeHeading(host,card){
+    if(card.family==='Mega'){
+      input(host,'Type heading',card.roleSubtype||'',(c,value)=>editCardFields(c,{roleSubtype:value,subtype:value}),{live:true,primary:true,placeholder:'Automatic part label'});
+      action(host,'Use automatic part label',()=>change(c=>editCardFields(c,{roleSubtype:'',subtype:''}),{sync:true}));
+      return;
+    }
     if(card.family!=='Character'){
       input(host,'Type heading',card.roleSubtype??card.subtype??'',(c,value)=>editCardFields(c,{roleSubtype:value,subtype:value}),
         {live:true,primary:true});
@@ -940,6 +951,7 @@
     $('ldLayerTitle').textContent=layer?.label||'Properties';
     inspector.scrollTop=0;
     if(!layer||!card)return;
+    if(!typeDraft){const host=node('div');inspector.append(host);window.MNC_ASSEMBLY_UI?.editLinks(host,card,layer,()=>{repaint(true);});}
     if(editingSharedFooter()){sharedFooterFields(layer,card);return;}
     if(front.isSharedFooterLayer(card,layer.id)){
       for(const id of ['ldFillTab','ldEffectsTab','ldMaskTab'])$(id).hidden=true;
@@ -1086,18 +1098,22 @@
     const delta=handle?resize(layer,handle,dx,dy,ratio!==!!event.shiftKey):
       {x:layer.rect.x+dx,y:layer.rect.y+dy};
     drag.changed=true;
+    const prior=deep(card);
     setGeometry(card,layer,delta);
+    MNC_ASSEMBLY.propagate(state,card,prior);
     repaint();
   }
 
   function finishDrag(event,cancel=false){
     if(drag?.id!==event.pointerId)return;
     const {card,before,changed}=drag;
+    const dragPrior=deep(card);
     drag=null;
     if(!changed)return;
     if(cancel){
       if(before.layoutDesign)card.layoutDesign=before.layoutDesign;
       else delete card.layoutDesign;
+      MNC_ASSEMBLY.propagate(state,card,dragPrior);
     }else checkpoint(card,before);
     repaint();
   }
@@ -1126,6 +1142,49 @@
       .map(item=>[item.id,item.name]));
   }
 
+  const assemblyTools=$('ldAssemblyTools');
+  function prepareAssembly(card){
+    const group=!typeDraft&&MNC_ASSEMBLY.groupFor(state,card);
+    const eligible=group?.kind==='mega'&&group.arrangement==='horizontal'&&group.pieces===3;
+    if(assemblyGroupId!==group?.id){assemblyGroupId=group?.id||'';assemblyView=false;}
+    assemblyTools.hidden=!eligible;
+    if(!eligible)assemblyView=false;
+    $('ldAssemblySingle').setAttribute('aria-pressed',String(!assemblyView));
+    $('ldAssemblyAll').setAttribute('aria-pressed',String(assemblyView));
+    const mat=$('ldMat');
+    if(assemblyRow){mat.append(board);assemblyRow.remove();assemblyRow=null;}
+    if(!assemblyView)return;
+    assemblyRow=node('div',undefined,'ld-assembly-row');mat.append(assemblyRow);
+    for(const [i,piece] of MNC_ASSEMBLY.members(state,group).entries()){
+      if(piece===card){assemblyRow.append(board);continue;}
+      const btn=node('button',undefined,'ld-assembly-peer');btn.type='button';
+      btn.disabled=!piece;btn.title=piece?('Edit '+piece.title):'Missing piece';
+      const cv=node('canvas');cv.width=CW;cv.height=CH;cv.dataset.peer=piece?.id||'';
+      cv.setAttribute('aria-label',btn.title);btn.append(cv);
+      if(piece)btn.onclick=()=>{currentId=piece.id;refresh();};
+      else btn.append(node('span','Missing piece'));
+      assemblyRow.append(btn);
+    }
+  }
+  async function drawAssemblyPeers(card,token){
+    if(!assemblyView||!assemblyRow)return;
+    const row=assemblyRow;
+    try{
+      await Promise.all([...row.querySelectorAll('canvas[data-peer]')].map(async cv=>{
+        const peer=cardById(cv.dataset.peer);if(!peer)return;
+        const rendered=await cardCanvas(deep(peer),{rounded:true});
+        if(token===requested&&row===assemblyRow&&activeTab==='layoutDesigner'){
+          const ctx=cv.getContext('2d');ctx.clearRect(0,0,CW,CH);ctx.drawImage(rendered,0,0);
+        }
+      }));
+    }catch(error){console.error(error);}
+  }
+  function setAssemblyView(value){
+    assemblyView=value;prepareAssembly(current());fit();repaint(true);
+  }
+  $('ldAssemblySingle').onclick=()=>setAssemblyView(false);
+  $('ldAssemblyAll').onclick=()=>setAssemblyView(true);
+
   function refresh(){
     const card=current()||state.cards.find(inWorkingCatalog)||state.cards[0];
     if(card&&!typeDraft)currentId=card.id;
@@ -1153,6 +1212,7 @@
     $('ldTypeDefault').disabled=!type;
     $('ldTypeDefault').textContent=type?'Use card for '+type.name:'Use as starting design';
     presetOptions(card);
+    prepareAssembly(card);
     $('ldApply').disabled=true;
     if(!same){
       maskEditor.cancel();

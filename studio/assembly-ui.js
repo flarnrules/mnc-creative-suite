@@ -49,6 +49,8 @@
       previewGroup=group?.id||null;previewProject=state;view='single';tileSignature='';
     }
     tools.hidden=!group;
+    const linkHost=$('assemblyEditLinks');
+    if(linkHost&&linkHost.dataset.card!==card?.id){linkHost.dataset.card=card?.id||'';editLinks(linkHost,card,null,()=>{linkHost.dataset.card='';refreshStudio();});}
     const assembly=!!group&&view==='assembly';
     $('cardPreview').hidden=!card||assembly;
     board.hidden=!assembly;
@@ -410,5 +412,42 @@
   const priorGame=window.MNC_renderGamePage;
   window.MNC_renderGamePage=()=>{priorGame?.();renderTests();};
 
-  window.MNC_ASSEMBLY_UI={prepare,draw,syncInspector,showView};
+  function editLinks(host,card,layer,refresh){
+    host.replaceChildren();
+    const group=model.groupFor(state,card);
+    host.hidden=group?.kind!=='mega';
+    if(host.hidden)return;
+    const options=[
+      ['Type heading content',['roleSubtype','subtype']],
+      ['Card name',['title']],
+      ['Quote',['quote','lore']],
+      ['Power text',['ruleTitle','ruleText','effectText']],
+      ['Accent color',['accent','useTypeColor']],
+      ['Type icon',['typeIconGlyph','typeIconAsset']],
+      ['Set symbol',['setGlyph','setGlyphAsset']]
+    ];
+    if(layer){
+      const p='layoutDesign.layers.'+layer.id+'.', t='frontLayout.text.'+layer.id+'.';
+      for(const [label,keys] of [['X position',['x']],['Y position',['y']],['Width',['w']],['Height',['h']],['Visibility',['hidden']],['Fill / effects',['fill','effects']]])
+        options.push([layer.label+' · '+label,keys.map(k=>p+k)]);
+      if(layer.text)for(const [label,keys] of [['Font',['font']],['Font size',['size']],['Text color',['color']],['Weight / alignment',['weight','align']]])
+        options.push([layer.label+' · '+label,keys.map(k=>t+k)]);
+    }
+    const details=element('details',undefined,'mega-edit-links');
+    details.append(element('summary','Linked fields'+(layer?' · '+layer.label:'')));
+    details.append(element('p','Link copies the selected piece’s settings to all parts. Unlink keeps their current values. Card numbers stay independent.','muted'));
+    const links=new Set(group.editLinks||[]);
+    for(const [label,paths] of options){
+      const row=element('label',undefined,'mega-edit-link');
+      const box=element('input');box.type='checkbox';box.checked=paths.every(p=>links.has(p));
+      box.indeterminate=!box.checked&&paths.some(p=>links.has(p));
+      box.onchange=()=>{
+        if(box.checked&&!confirm('Copy '+label+' from this piece to all Mega pieces and link future edits?')){box.checked=false;return;}
+        model.setEditLink(state,card,paths,box.checked);persist();refresh();
+      };
+      row.append(box,document.createTextNode(label));details.append(row);
+    }
+    host.append(details);
+  }
+  window.MNC_ASSEMBLY_UI={prepare,draw,syncInspector,showView,editLinks};
 })();

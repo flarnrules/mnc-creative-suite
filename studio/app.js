@@ -120,6 +120,7 @@ function persist() {
   saveTimer=setTimeout(writeAutosave,250);
 }
 function editCardFields(card,fields) {
+  const assemblyBefore=MNC_ASSEMBLY.groupFor(state,card)?.kind==='mega'?deep(card):null;
   if(card.family==='Jupie Award'&&Object.hasOwn(fields,'film')&&!Object.hasOwn(fields,'episode')&&card.film!==fields.film){
     const matches=(globalThis.MNC_FILM_INDEX||[]).filter(entry=>entry.film===fields.film);
     fields={...fields,episode:matches.length===1?matches[0].episode:''};
@@ -127,6 +128,7 @@ function editCardFields(card,fields) {
   Object.assign(card,fields);
   if(catalogCard(card))Object.assign(card.catalogEdits??={},fields);
   if(MNC_ASSEMBLY.filmKeys.some(key=>Object.hasOwn(fields,key)))MNC_ASSEMBLY.updateFilm(state,card,fields);
+  if(assemblyBefore)MNC_ASSEMBLY.propagate(state,card,assemblyBefore);
 }
 function setCardArtwork(card,id) {
   const asset=artById(id);
@@ -521,6 +523,7 @@ function attachListeners(){
    el.addEventListener(event,()=>{
      const c=cardById(currentId);
      if(!c)return;
+     const assemblyBefore=MNC_ASSEMBLY.groupFor(state,c)?.kind==='mega'?deep(c):null;
      const value=key==='tags'?el.value.split(',').map(x=>x.trim()).filter(Boolean):
        key==='showStats'?el.checked:['zoom','panX','panY'].includes(key)?Number(el.value):el.value;
      if(key==='artist'){
@@ -555,6 +558,7 @@ function attachListeners(){
        if(!game.role(c))c.template='Standard';
        else window.MNC_enableGameFrame?.(c);
      }
+     if(assemblyBefore)MNC_ASSEMBLY.propagate(state,c,assemblyBefore);
      persist();
      if(['family','template'].includes(key))refreshStudio();
      else {

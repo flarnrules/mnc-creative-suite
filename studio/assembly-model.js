@@ -55,6 +55,45 @@ globalThis.MNC_ASSEMBLY=(()=>{
     });
   }
 
+  // Paths are restricted to visual/content properties, never identity or source artwork.
+  const contentKeys=['title','roleSubtype','subtype','quote','lore','ruleTitle','ruleText','effectText','typeRuleMode','typeRuleText','timing','showTiming','showPower','artist','artistFirst','artistLast','accent','useTypeColor','surface','mainColor','backgroundLightness','typeIconGlyph','typeIconAsset','setGlyph','setGlyphAsset','titlePosition','creditPosition','microPosition'];
+  const safePath=p=>typeof p==='string'&&(contentKeys.includes(p)||/^(layoutDesign\.layers|frontLayout\.text)\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(p)&&!p.split('.').some(k=>['__proto__','constructor','prototype'].includes(k)));
+  const normalizeLinks=raw=>Array.isArray(raw)?[...new Set(raw.filter(safePath))].slice(0,500):[];
+  const readPath=(card,path)=>path.split('.').reduce((v,k)=>v?.[k],card);
+  function writePath(card,path,value){
+    const parts=path.split('.'),key=parts.pop();
+    if(parts[0]==='layoutDesign'&&!card.layoutDesign)card.layoutDesign={version:1,layers:{},order:[]};
+    if(parts[0]==='frontLayout'&&!card.frontLayout)card.frontLayout=MNC_FRONT.settings();
+    let target=card;
+    for(const part of parts){
+      if(value===undefined&&!target[part])return;
+      target=target[part]??={};
+    }
+    if(value===undefined)delete target[key];else target[key]=copy(value);
+    if(!parts.length&&card.catalogId&&!card.catalogUnlisted){
+      const edits=card.catalogEdits??={};
+      if(value===undefined)delete edits[key];else edits[key]=copy(value);
+    }
+  }
+  function propagate(project,card,before){
+    const group=groupFor(project,card);
+    if(!group||group.kind!=='mega')return;
+    for(const path of normalizeLinks(group.editLinks)){
+      const value=readPath(card,path);
+      if(JSON.stringify(value)===JSON.stringify(readPath(before,path)))continue;
+      for(const other of members(project,group))if(other&&other!==card)writePath(other,path,value);
+    }
+  }
+  function setEditLink(project,card,paths,enabled){
+    const group=groupFor(project,card);
+    if(!group||group.kind!=='mega')return;
+    const links=new Set(normalizeLinks(group.editLinks));
+    for(const path of normalizeLinks(paths)){
+      if(enabled){links.add(path);for(const other of members(project,group))if(other&&other!==card)writePath(other,path,readPath(card,path));}
+      else links.delete(path);
+    }
+    group.editLinks=[...links];
+  }
   function assign(card,fields,linked=false){
     Object.assign(card,fields);
     if(linked&&card.catalogId&&!card.catalogUnlisted)Object.assign(card.catalogEdits??={},fields);
@@ -103,7 +142,7 @@ globalThis.MNC_ASSEMBLY=(()=>{
         arrangement:layout.arrangement,...(layout.pieces?{pieces:layout.pieces}:{}),
         memberIds,artwork:artwork(raw.artwork||seed),border:raw.border?border(raw.border):null,
         film:{film:text(raw.film?.film??seed.film,95),episode:text(raw.film?.episode??seed.episode,20)},
-        counters:counters(raw.counters)};
+        counters:counters(raw.counters),editLinks:normalizeLinks(raw.editLinks)};
       project.cardAssemblies.push(group);
       for(const member of members(project,group).filter(Boolean))member.assemblyId=id;
       sync(project,group);
@@ -238,5 +277,5 @@ globalThis.MNC_ASSEMBLY=(()=>{
   }
 
   return {layouts,artworkKeys,cropKeys,filmKeys,grid,groupFor,placement,members,restore,create,sync,applyToCard,
-    updateArtwork,updateFilm,updateBorder,borderFingerprint,swap,attach,remove,fillMissing,rect,partLabel,megaGroup,isMegaPlay,counters,artwork};
+    propagate,setEditLink,normalizeLinks,updateArtwork,updateFilm,updateBorder,borderFingerprint,swap,attach,remove,fillMissing,rect,partLabel,megaGroup,isMegaPlay,counters,artwork};
 })();
