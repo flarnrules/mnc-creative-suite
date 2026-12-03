@@ -353,6 +353,7 @@
         if(c.artworkProfile==='full')drawGradientBand(ctx,0,600,CW,450);
       },{hit:'none'});
     }
+    front.addFooterBacking(scene,c);
     MNC_OUTER_BORDER.addLayer(scene,c);
     front.addHeader(scene,ctx,c,{ink:paper.ink,quiet:paper.quiet});
     layout.addIcon(scene,c,paper.ink);

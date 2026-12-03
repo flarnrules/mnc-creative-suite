@@ -52,7 +52,7 @@ globalThis.MNC_FRONT = (() => {
   const hex = value => typeof value==='string' && /^#[\da-f]{6}$/i.test(value);
   const channels = color=>color.slice(1).match(/../g).map(value=>parseInt(value,16));
   const emojiFont = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
-  const sharedFooterLayers=['footer','number','setIcon'];
+  const sharedFooterLayers=['footer','number','setIcon','footerRarity','footerBacking'];
   const characterFooterLayers=[...sharedFooterLayers,'footerLine'];
   const footerMode=card=>card?.collectionFooterMode==='character'&&card.family==='Character'?'character':
     card?.collectionFooterMode==='shared'?'shared':'custom';
@@ -63,6 +63,10 @@ globalThis.MNC_FRONT = (() => {
   const cornerFooter={codeSize:23,numberSize:19,markSize:42};
   const characterCorner={codeSize:30,numberSize:21,markSize:52};
 
+  function footerTreatment(v={}){
+    v=v||{};const n=(k,d,max)=>Number.isFinite(v[k])?clampNumber(v[k],0,max):d;
+    return {background:['native','transparent','solid'].includes(v.background)?v.background:'native',color:hex(v.color)?v.color:'#141a22',opacity:n('opacity',1,1),stroke:hex(v.stroke)?v.stroke:'#b8a788',strokeWidth:n('strokeWidth',0,32),radius:n('radius',0,100),rarityVisible:v.rarityVisible!==false,raritySize:n('raritySize',24,100),rarityColor:hex(v.rarityColor)?v.rarityColor:'',rarityPosition:['center','right'].includes(v.rarityPosition)?v.rarityPosition:'auto'};
+  }
   function sharedFooterSettings(value,mode='shared'){
     const corner=mode==='character'?characterCorner:cornerFooter;
     const size=(key,fallback,min,max)=>Number.isFinite(value?.[key])?clampNumber(Math.round(value[key]),min,max):fallback;
@@ -73,10 +77,10 @@ globalThis.MNC_FRONT = (() => {
     const layers=MNC_LAYOUT.normalize({version:1,layers:Object.fromEntries(
       footerLayers(mode).map(id=>[id,value?.layers?.[id]])
     )}).layers;
-    for(const [id,layer] of Object.entries(layers))if(id!=='footerLine')delete layer.hidden;
-    return {position:mode!=='character'&&value?.position==='center'?'center':'right',codeSize:size('codeSize',corner.codeSize,7,144),
+    for(const [id,layer] of Object.entries(layers))if(!['footerLine','footerRarity','footerBacking'].includes(id))delete layer.hidden;
+    return {position:value?.position==='center'?'center':'right',codeSize:size('codeSize',corner.codeSize,7,144),
       numberSize:size('numberSize',corner.numberSize,7,144),markSize:size('markSize',corner.markSize,0,200),
-      autoContrast:value?.autoContrast!==false,useForNewCards:value?.useForNewCards===true,text,layers};
+      autoContrast:value?.autoContrast!==false,useForNewCards:value?.useForNewCards===true,text,layers,treatment:footerTreatment(value?.treatment)};
   }
 
   function startingFooterMode(project,card){
@@ -141,6 +145,7 @@ globalThis.MNC_FRONT = (() => {
       if (Object.keys(style).length) text[id]=style;
     }
     const next={offsets,text};
+    if(value?.footerTreatment)next.footerTreatment=footerTreatment(value.footerTreatment);
     if (['stacked','line','byline','hidden'].includes(value?.creditMode)) next.creditMode=value.creditMode;
     if (['left','center','right'].includes(value?.creditAlign)) next.creditAlign=value.creditAlign;
     if (typeof value?.creditLabel==='string') next.creditLabel=value.creditLabel.slice(0,32);
@@ -192,7 +197,7 @@ globalThis.MNC_FRONT = (() => {
     const {symbol}=collectionMark(card);
     const mode=footerMode(card),shared=footerSettingsFor(state,mode);
     Object.assign(layout,{footerPosition:from.footerPosition,numberFormat:from.numberFormat,numberBadge:from.numberBadge,
-      printCollectionCode:from.printCollectionCode,printEdition:from.printEdition,setIcon:from.setIcon,setIconX:0,setIconY:0,
+      footerTreatment:footerTreatment(shared.treatment),printCollectionCode:from.printCollectionCode,printEdition:from.printEdition,setIcon:from.setIcon,setIconX:0,setIconY:0,
       independentFooter:{markSpace:from.setIcon+9,numberSpace:from.text.number.size+5,copiedShared:true,
         fixedBoxes:true,autoContrast:shared.autoContrast}});
     if(mode==='character'){
@@ -432,9 +437,10 @@ globalThis.MNC_FRONT = (() => {
     const markSize=layout.setIcon??cornerFooter.markSize;
     const codeSize=layout.text?.edition?.size??cornerFooter.codeSize;
     const numberSize=layout.text?.number?.size??cornerFooter.numberSize;
-    const codeBaseline=bottom-(centered?0:numberSize+7);
+    const t=footerTreatment(layout.footerTreatment),reserve=centered&&t.rarityVisible&&t.rarityPosition!=='center'?t.raritySize+10:0;
+    const codeBaseline=bottom-(centered?reserve:numberSize+7);
     if(id==='setIcon'){
-      const y=centered?1009-markSize:(codeBaseline-codeSize+bottom+3-markSize)/2;
+      const y=centered?1009-markSize-reserve:(codeBaseline-codeSize+bottom+3-markSize)/2;
       return {x:right-markSize,y,w:markSize,h:markSize};
     }
     const textRight=right-(markSize?markSize+10:0), width=144;
@@ -458,7 +464,7 @@ globalThis.MNC_FRONT = (() => {
     if(!hasCharacterFooter(card,layout))return null;
     const base={x:43,y:917,w:664,h:6};
     const rect=MNC_LAYOUT.geometry(card,'footerLine',base);
-    const tops=sharedFooterLayers.map(id=>MNC_LAYOUT.geometry(card,id,alignedBox(card,layout,id)).y);
+    const tops=['footer','number','setIcon'].map(id=>MNC_LAYOUT.geometry(card,id,alignedBox(card,layout,id)).y);
     const credit=MNC_LAYOUT.geometry(card,'artist',attributionBox(card,creditAt));
     const badge=episodeBadgeBox(card);
     const top=Math.min(...tops,credit.y,badge?MNC_LAYOUT.geometry(card,'episodeBadge',badge).y:CH);
@@ -508,10 +514,48 @@ globalThis.MNC_FRONT = (() => {
     }
   }
 
+  const rarityKinds={'Common':'circle','Uncommon':'diamond','Rare':1,'Double Rare':2,'Ultra Rare':3,'Hyper Mega Rare':'telescope'};
+  function rarityKind(rarity){return Object.hasOwn(rarityKinds,rarity)?rarityKinds[rarity]:null;}
+  function drawRarity(ctx,kind,x,y,size,color){
+    if(!kind||!size)return;
+    ctx.save();ctx.translate(x,y);ctx.scale(size/24,size/24);ctx.fillStyle=color;ctx.strokeStyle=color;ctx.lineWidth=1.8;ctx.lineCap='round';ctx.lineJoin='round';
+    if(kind==='circle'){ctx.beginPath();ctx.arc(0,0,8,0,Math.PI*2);ctx.stroke();}
+    else if(kind==='diamond'){ctx.beginPath();ctx.moveTo(0,-10);ctx.lineTo(8,0);ctx.lineTo(0,10);ctx.lineTo(-8,0);ctx.closePath();ctx.stroke();}
+    else if(kind==='telescope'){
+      ctx.beginPath();ctx.moveTo(-8,-3);ctx.lineTo(7,-10);ctx.lineTo(11,-4);ctx.lineTo(-5,3);ctx.closePath();ctx.stroke();
+      ctx.beginPath();ctx.moveTo(-1,1);ctx.lineTo(-1,5);ctx.lineTo(-8,11);ctx.moveTo(-1,5);ctx.lineTo(6,11);ctx.moveTo(-1,5);ctx.lineTo(-1,11);ctx.stroke();
+    }else for(let j=0;j<kind;j++){
+      const center=(j-(kind-1)/2)*19;ctx.beginPath();
+      for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?4.3:10,px=center+Math.cos(a)*r,py=Math.sin(a)*r;i?ctx.lineTo(px,py):ctx.moveTo(px,py);}
+      ctx.closePath();ctx.fill();
+    }
+    ctx.restore();
+  }
+  function addFooterBacking(scene,c){
+    const layout=values(c);if(!hasAlignedFooter(c,layout))return false;
+    const t=footerTreatment(layout.footerTreatment),base={x:0,y:916,w:CW,h:CH-916};
+    scene.add('footerBacking',base,(ctx,rect)=>{
+      ctx.beginPath();ctx.roundRect(rect.x,rect.y,rect.w,rect.h,Math.min(t.radius,rect.w/2,rect.h/2));
+      if(t.background==='solid'){ctx.save();ctx.globalAlpha*=t.opacity;ctx.fillStyle=t.color;ctx.fill();ctx.restore();}
+      if(t.strokeWidth){ctx.strokeStyle=t.stroke;ctx.lineWidth=t.strokeWidth;ctx.stroke();}
+    },{empty:t.background!=='solid'&&!t.strokeWidth,hit:'edge'});
+    return t.background!=='native';
+  }
+  function addRarity(scene,ctx,c,layout,ink){
+    const t=footerTreatment(layout.footerTreatment),kind=rarityKind(c.rarity),right=t.rarityPosition==='right'||t.rarityPosition==='auto'&&layout.footerPosition==='center';
+    const width=t.raritySize*2.65,base={x:right?708-width:(CW-width)/2,y:1005-t.raritySize,w:width,h:t.raritySize};
+    scene.add('footerRarity',base,(paint,rect)=>{
+      const color=t.rarityColor||footerInk(ctx,rect,ink).ink;
+      MNC_LAYOUT.transform(paint,base,rect);
+      const count=typeof kind==='number'?kind:1;
+      drawRarity(paint,kind,right?base.x+base.w-t.raritySize*(.5+(count-1)*.4):base.x+base.w/2,base.y+base.h/2,t.raritySize,color);
+    },{empty:!kind||!t.rarityVisible||!t.raritySize,foilText:true});
+  }
   function addAlignedFooter(scene,ctx,c,layout,parts,{ink,glyphColor,outline}) {
     const activeMode=footerMode(c),character=hasCharacterFooter(c,layout)&&layout.footerPosition==='right';
     const auto=usesSharedFooter(c)?footerSettingsFor(state,activeMode).autoContrast:layout.independentFooter.autoContrast;
     const contrast=(rect,color,override)=>auto&&!override?footerInk(ctx,rect,color):{ink:override||color};
+    addRarity(scene,ctx,c,layout,ink);
     const mark=collectionMark(c),symbol=alignedBox(c,layout,'setIcon');
     scene.add('setIcon',symbol,async (paint,rect)=>{
       const colors=contrast(rect,glyphColor,mark.symbol.color);
@@ -670,6 +714,6 @@ globalThis.MNC_FRONT = (() => {
   return {groups,textFields,settings,editable,effective,offset,box,style,textOffset,draw,paintNameplate,drawCredit,creditLabel,
     addHeader,attributionBox,addCollection,footerReserve,numberBox,collectionIconBox,typeIconBox,drawTypeIcon,
     footerMode,usesSharedFooter,isSharedFooterLayer,hasAlignedFooter,sharedFooterSettings,footerSettingsFor,startingFooterMode,
-    setFooterMode,footerLayers,characterDivider,addFooterDivider,
+    setFooterMode,footerLayers,characterDivider,addFooterDivider,footerTreatment,addFooterBacking,rarityKind,drawRarity,
     episodeBadgeBox,drawEpisodeBadge,wrap,values,hex,mix,tone,surfaceText,emojiFont};
 })();

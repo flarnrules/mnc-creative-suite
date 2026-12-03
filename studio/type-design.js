@@ -5,7 +5,7 @@ globalThis.MNC_TYPE_DESIGN = (() => {
   const idFor=card=>MNC_SET_PLAN.profileFor(card);
   const copy=value=>JSON.parse(JSON.stringify(value));
   const matchKeys=['matchLayout','matchOrder','matchLabels','matchIcons','matchNames','matchStyle','matchColor','matchOpacity','matchGap','matchIcon','matchIconX','matchIconY','winLabel','lossLabel'];
-  const footerKeys=['footerPosition','independentFooter','numberFormat','numberBadge','creditMode','creditAlign','creditLabel','creditWidth','setIcon','setIconX','setIconY','printCollectionCode','printEdition','footerRule'];
+  const footerKeys=['footerTreatment','footerPosition','independentFooter','numberFormat','numberBadge','creditMode','creditAlign','creditLabel','creditWidth','setIcon','setIconX','setIconY','printCollectionCode','printEdition','footerRule'];
   const footerText=['artist','concept','actor','film','episode','edition','number','artLabel'];
   const footerOffsets=['artist','footer','number','episodeBadge'];
   const typeText=['typeRule','rule','ruleTitle','timing','quote','matchLabel','matchValue','headerSubtype'];
@@ -89,12 +89,12 @@ globalThis.MNC_TYPE_DESIGN = (() => {
     if(mode!=='custom'){
       const shared=MNC_FRONT.footerSettingsFor(project,mode);
       Object.assign(result,{footerPosition:shared.position,numberFormat:'fraction',numberBadge:'none',
-        setIcon:shared.markSize,printCollectionCode:true,printEdition:false});
+        footerTreatment:MNC_FRONT.footerTreatment(shared.treatment),setIcon:shared.markSize,printCollectionCode:true,printEdition:false});
       const character=mode==='character';
       if(character)result.footerRule=true;
       delete result.offsets.number;
       result.text.edition={size:shared.codeSize,font:'system',style:'bold',align:character?'left':'right',...shared.text.edition};
-      result.text.number={size:shared.numberSize,font:'serif',style:'bold',align:character?'left':shared.position,...shared.text.number};
+      result.text.number={size:shared.numberSize,font:'serif',style:'bold',align:shared.position==='center'?'center':character?'left':'right',...shared.text.number};
     }else if(card.frontLayout?.independentFooter?.copiedShared){
       // These layers start from the shown shared footer. Older inherited text styles stay out of the copy.
       result.text.edition={...card.frontLayout.text?.edition};

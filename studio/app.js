@@ -1041,9 +1041,10 @@ function addLegacyLayers(scene,ctx,c,{foil,recipe}={}){
  if(full)scene.add('shade',layout.full(),ctx=>{
    drawGradientBand(ctx,0,0,CW,250,true);drawGradientBand(ctx,0,CH-250,CW,250);
  },{hit:'none'});
- else scene.add('footerPanel',{x:0,y:CH-145,w:CW,h:145},ctx=>{
+ else if(front.footerTreatment(front.values(c).footerTreatment).background==='native'||!front.hasAlignedFooter(c))scene.add('footerPanel',{x:0,y:CH-145,w:CW,h:145},ctx=>{
    ctx.fillStyle=archive?'#272633':'#151b26';ctx.fillRect(0,CH-145,CW,145);
  });
+ front.addFooterBacking(scene,c);
  const tp=c.titlePosition||[.075,.075],cp=c.creditPosition||[.07,.958],mp=c.microPosition||[.93,.958];
  const value=String(c.title||'Untitled').toUpperCase(), corner=front.typeIconBox(c);
  const x=CW*tp[0], y=CH*tp[1], width=corner.w?Math.max(65,Math.min(625,corner.x-x-15)):625;

@@ -5,7 +5,7 @@ globalThis.MNC_CATALOG_SCHEMA = Object.freeze({
   families:['Character','Critic','Movie','Item','Mega','Jupie Award','Archive','Member','Meme','Moment','Location','Byline','Award','Reaction','Artifact'],
   classifications:['Regular','Secret'],
   statuses:['Draft','In design','Proof','Ready'],
-  rarities:['Unassigned','Common','Uncommon','Rare','Ultra Rare','Special'],
+  rarities:['Unassigned','Common','Uncommon','Rare','Double Rare','Ultra Rare','Hyper Mega Rare','Special'],
   timing:['On reveal','After matchup','End of round','Passive','Before final scoring'],
   characterGroups:{
     Creature:['Monster','Animal','Ghost','Alien'],

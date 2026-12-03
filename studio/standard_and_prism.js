@@ -113,7 +113,7 @@
    const paper={ink,quiet:ink};
    window.MNC_addContentLayers(scene,ctx,c,content(ctx,c,paper),paper);
    const panel={x:43+footer.x,y:footerTop,w:664,h:1024+footer.y-footerTop};
-   scene.add('footerPanel',panel,ctx=>{ctx.fillStyle=footerColor;ctx.fillRect(panel.x,panel.y,panel.w,panel.h);});
+   if(!front.addFooterBacking(scene,c))scene.add('footerPanel',panel,ctx=>{ctx.fillStyle=footerColor;ctx.fillRect(panel.x,panel.y,panel.w,panel.h);});
    if(divider)front.addFooterDivider(scene,c,{...divider,color:trim});
    else scene.add('footerLine',{x:52,y:footerTop-3,w:644,h:6},ctx=>{
      ctx.strokeStyle=trim;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(52,footerTop);ctx.lineTo(696,footerTop);ctx.stroke();

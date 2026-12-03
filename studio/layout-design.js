@@ -7,7 +7,7 @@ globalThis.MNC_LAYOUT = (() => {
     headerSubtype:'Subtype', cornerIcon:'Type symbol', art:'Artwork', cutout:'Artwork cutout', overlay:'Artwork overlay',
     shade:'Text shading', plate:'Nameplate', title:'Card title', match:'Matchups',
     typeRule:'Shared type rule', ruleTitle:'Power name', timing:'Power timing', rule:'Power text',
-    quote:'Quote', copyRule:'Content divider', footerPanel:'Footer panel', footerLine:'Footer divider',
+    quote:'Quote', copyRule:'Content divider', footerPanel:'Footer panel', footerBacking:'Footer background & border', footerRarity:'Rarity symbol', footerLine:'Footer divider',
     artist:'Credits & source', footer:'Set Abbrev', setIcon:'Set Symbol', number:'Card number',
     foilImprint:'Foil pattern imprint',
     episodeBadge:'Cassette badge', symbols:'Legacy symbols', stats:'Legacy stats'
@@ -151,15 +151,26 @@ globalThis.MNC_LAYOUT = (() => {
       const rect=options.rect??(id==='background'||internal?base:geometry(card,id,base));
       layers.push({id,label,base,rect,paint,adjustBox,hidden:hidden(card,id),empty,hit,text,internal,foilText});
     }
+    function underBorder(items){
+      const backing=items.find(l=>l.id==='footerBacking'),border=items.find(l=>l.id==='border');
+      if(!backing||!border)return items;
+      const result=items.filter(l=>l!==backing);
+      // Keep the backing above artwork and below the perimeter, even on legacy layouts.
+      const lastArt=Math.max(...result.map((l,i)=>['art','cutout','shade','footerPanel'].includes(l.id)?i:-1));
+      const borderIndex=result.indexOf(border);
+      if(lastArt>borderIndex){result.splice(borderIndex,1);result.splice(lastArt,0,backing,border);}
+      else result.splice(borderIndex,0,backing);
+      return result;
+    }
     function ordered() {
       const order=card.layoutDesign?.order;
-      if(!order?.length)return layers;
+      if(!order?.length)return underBorder(layers);
       const byId=new Map(layers.filter(layer=>!layer.internal&&layer.id!=='background').map(layer=>[layer.id,layer]));
       const sorted=order.map(id=>byId.get(id)).filter(Boolean);
       const used=new Set(sorted);
       sorted.push(...[...byId.values()].filter(layer=>!used.has(layer)));
       let index=0;
-      return layers.map(layer=>layer.internal||layer.id==='background'?layer:sorted[index++]);
+      return underBorder(layers.map(layer=>layer.internal||layer.id==='background'?layer:sorted[index++]));
     }
     async function render(onLayer,{captureText=true}={}) {
       const {width,height}=ctx.canvas;
