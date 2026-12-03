@@ -116,11 +116,20 @@
 
   function showSelected(scroll=false) {
     const layer=currentLayer(),shared=layer&&front.isSharedFooterLayer(current(),layer.id);
-    selection.hidden=maskEditor.active()||!layer||layer.id==='background'||layer.hidden||layer.empty||!layer.rect.w||!layer.rect.h;
+    const join=layer?.id==='border'?MNC_OUTER_BORDER.joinPlacement(current()):null;
+    const edges=join?Object.keys(join.edges).filter(edge=>join.edges[edge]):[];
+    selection.hidden=maskEditor.active()||!layer||layer.id==='background'||layer.hidden||layer.empty||!layer.rect.w||!layer.rect.h||!!join&&!edges.length;
     if(!selection.hidden){
       selection.dataset.layer=layer.id;
       selection.dataset.shared=String(!!shared);
-      const {x,y,w,h}=layer.rect;
+      selection.dataset.joined=String(!!join);
+      selection.dataset.edges=edges.join(' ');
+      let {x,y,w,h}=layer.rect;
+      if(join){
+        const right=join.edges.right?x+w:CW,bottom=join.edges.bottom?y+h:CH;
+        x=join.edges.left?x:0;y=join.edges.top?y:0;
+        w=right-x;h=bottom-y;
+      }
       Object.assign(selection.style,{left:x/CW*100+'%',top:y/CH*100+'%',width:w/CW*100+'%',height:h/CH*100+'%'});
     }
     for(const row of $('ldLayers').children){
@@ -198,6 +207,7 @@
       syncInspector=false;
       if(!card||activeTab!=='layoutDesigner')return;
       try{
+        board.classList.toggle('ld-joined-card',!!MNC_OUTER_BORDER.joinPlacement(card));
         const preview=await cardCanvas(deep(card),{rounded:true,onLayout:result=>{
           if(token!==requested)return;
           layers=editingSharedFooter()?result.filter(layer=>front.footerLayers(typeDraft.footerMode).includes(layer.id)):result;
@@ -306,6 +316,7 @@
   }
 
   function setGeometry(card,layer,patch){
+    if(layer.id==='border'&&MNC_OUTER_BORDER.joinPlacement(card))return;
     const before=layer.id==='art'?model.geometry(card,'art',layer.base):null;
     const edit=model.layerEdit(card,layer.id);
     for(const [axis,v] of Object.entries(patch)){
@@ -318,6 +329,10 @@
   }
 
   function geometryFields(layer) {
+    if(layer.id==='border'&&MNC_OUTER_BORDER.joinPlacement(current())){
+      fields('Position & size').append(node('p','Joined borders align to the card trim. Use Band width and Inset to size the perimeter; choose Single card to resume free positioning.','ld-muted'));
+      return;
+    }
     const host=fields('Position & size');
     for(const axes of [['x','y'],['w','h']]){
       const row=pair(host);
@@ -708,7 +723,47 @@
     action(host,'Edit shared symbol',()=>window.MNC_openTypeStandard(id,'glyphs'));
   }
 
+  function joinedBorderFields(card){
+    const model=MNC_OUTER_BORDER;
+    const join=model.joinPlacement(card),kind=join?.arrangement||'single';
+    const host=fields('Joined-card border');
+    const choose=(c,arrangement,pieces,position)=>{
+      const grid=model.joinGrid(arrangement,pieces);
+      const tile=grid.tiles.find(item=>item.id===position)||grid.tiles[0];
+      model.setJoin(c,{arrangement,pieces,position:tile.id});
+    };
+    input(host,'Arrangement',kind,(c,value)=>choose(c,value,join?.pieces||3,join?.position),
+      {choices:model.joinLayouts,refresh:true});
+    if(!join){
+      host.append(node('p','Use a strip or grid to continue the border across several cards.','ld-muted'));
+      return;
+    }
+    if(kind==='horizontal'||kind==='vertical'){
+      input(host,'Cards in strip',join.pieces,(c,value)=>choose(c,kind,Number(value),join.position),
+        {choices:[['2','2 cards'],['3','3 cards']],refresh:true});
+    }
+    const grid=model.joinGrid(kind,join.pieces);
+    const positions=node('div',null,'ld-join-grid');
+    positions.style.setProperty('--join-cols',grid.cols);
+    positions.setAttribute('role','group');
+    positions.setAttribute('aria-label','Card position in joined arrangement');
+    for(const tile of grid.tiles){
+      const btn=action(positions,'',()=>change(c=>choose(c,kind,join.pieces,tile.id),{sync:true}),'ld-join-position');
+      btn.setAttribute('aria-pressed',String(tile.id===join.position));
+      btn.setAttribute('aria-label',tile.label);
+      const glyph=node('span',null,'ld-join-tile');
+      glyph.setAttribute('aria-hidden','true');
+      glyph.dataset.edges=Object.keys(tile.edges).filter(edge=>tile.edges[edge]).join(' ');
+      btn.append(glyph,node('span',tile.label,'ld-join-label'));
+    }
+    host.append(positions);
+    const active=Object.keys(join.edges).filter(edge=>join.edges[edge]);
+    host.append(node('p','Position: '+join.label+' · '+(active.length?'Border: '+active.join(', '):'No outer edges')+'. This card only.','ld-muted'));
+    host.append(node('p','Match width, colors and corner radius on companion cards. Only outside corners are rounded. Shared seams stay square.','ld-muted'));
+  }
+
   function borderFields(card){
+    if(!typeDraft)joinedBorderFields(card);
     const host=fields('Frame'),spec=MNC_OUTER_BORDER.settings(card),classic=spec.style==='classic';
     const set=MNC_OUTER_BORDER.setFrame;
     input(host,'Border profile',spec.style,(c,value)=>set(c,{style:value}),
@@ -962,8 +1017,9 @@
       const padded=7;
       if(p.x<x-padded||p.x>x+w+padded||p.y<y-padded||p.y>y+h+padded)return false;
       if(layer.hit!=='edge')return true;
+      if(layer.id==='border')return MNC_OUTER_BORDER.hitEdge(current(),layer,p);
       const edge=Math.min(Math.abs(p.x-x),Math.abs(p.x-x-w),Math.abs(p.y-y),Math.abs(p.y-y-h));
-      return edge<=(layer.id==='border'?MNC_OUTER_BORDER.hitWidth(current(),layer):14);
+      return edge<=14;
     });
   }
 
@@ -973,7 +1029,7 @@
     const start=point(event),layer=handle?currentLayer():hit(start);
     if(!layer){select('background');return;}
     if(selected!==layer.id)select(layer.id,{scroll:true});
-    if(front.isSharedFooterLayer(card,layer.id))return;
+    if(front.isSharedFooterLayer(card,layer.id)||layer.id==='border'&&MNC_OUTER_BORDER.joinPlacement(card))return;
     if(event.pointerType==='touch')event.preventDefault();
     else canvas.focus({preventScroll:true});
     const rect=canvas.getBoundingClientRect();
@@ -1392,7 +1448,7 @@
     const step=event.shiftKey?10:1;
     const layer=currentLayer();
     const movement={ArrowLeft:['x',-step],ArrowRight:['x',step],ArrowUp:['y',-step],ArrowDown:['y',step]}[event.key];
-    if(movement&&layer&&layer.id!=='background'&&!front.isSharedFooterLayer(current(),layer.id)){
+    if(movement&&layer&&layer.id!=='background'&&!front.isSharedFooterLayer(current(),layer.id)&&!(layer.id==='border'&&MNC_OUTER_BORDER.joinPlacement(current()))){
       event.preventDefault();
       const [axis,amount]=movement;
       change(c=>setGeometry(c,layer,{[axis]:layer.rect[axis]+amount}));

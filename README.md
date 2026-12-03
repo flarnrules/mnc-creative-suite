@@ -1,6 +1,6 @@
 # MNC Creative Suite for GitHub Pages
 
-The v0.9.25 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
+The v0.9.26 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
 
 In **Layout Designer**, choose **New design** or open a saved card. **Save design** can add a design to **Other designs** or assign it as a card type default or variant. **Current Designs → Shared footer → Character cards → Edit Character footer** lets you place and size Card number, Set Abbrev, Set Symbol, and Footer divider. **Save Character default** applies to new and linked Characters. **Use on saved Character cards** links existing Characters. **All card types** opens the project-wide layout.
 
@@ -15,6 +15,10 @@ From **Current Designs → Shapes & components**, choose **Draw a shape** or ope
 In Fractal Lab, set **Kaleidoscope folds → Iterations** to **1** to see the loaded source image. With no source, this shows a single fold. **Fractal family → Feedback tree** grows a curved stem into two smaller rotated branches at every fork. Try **Generations** from 1 to 7, then adjust **Branch spread**, **Branch scale**, or **Stem curl**. **Send pattern to Foil Lab** transfers the tree as a captured pattern.
 
 In Foil Lab, choose **Foil pattern → Fractals → Kaleidoscope folds** and adjust its geometry in **Pattern settings**. Use **Load finish** for built-in and saved finishes and **Save finish** to name your own.
+
+In **Print Sheets**, choose **Slit cut** or **With gaps** on each sheet. New sheets default to a centered 10 × 7 inch slit-cut block of eight true-size cards with cut marks in the front margins. Old saved sheets keep their gaps. **Show cut grid (preview only)** never prints grid lines on cards. Always print at Actual size (100%) and test duplex registration.
+
+In **Layout Designer → Outer border → Properties → Joined-card border**, choose a strip or grid and the position of the current card. Border styling continues across the assembly, with no border at joined edges and square internal corners. Companion cards must use matching border settings; their content and artwork are edited individually. The position is saved per card, not as a type default.
 
 ## Publish from your GitHub account
 
@@ -45,7 +49,7 @@ Use the same direct local release ZIP for both editions. Put the ZIP in the loca
 From this web checkout, pass the tested ZIP to the release script.
 
 ```bash
-mnc_release="$HOME/repos/frogs/collections/47-mnc-tcg/updates/MNC_Creative_Suite_v0_9_25_Release.zip"
+mnc_release="$HOME/repos/frogs/collections/47-mnc-tcg/updates/MNC_Creative_Suite_v0_9_26_Release.zip"
 python3 tools/stage_web_release.py "$mnc_release"
 python3 tools/stage_web_release.py "$mnc_release" --check
 git diff --stat

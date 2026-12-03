@@ -15,8 +15,8 @@ const game = window.MNC_GAME;
 const backs = window.MNC_BACKS;
 const shapes = window.MNC_SHAPES;
 const front = window.MNC_FRONT;
-const newPrintSheet = (number, slots=[]) => ({
-  id:'S-'+String(number).padStart(2,'0'), finish:'Standard',
+const newPrintSheet = (number, slots=[], cutMode='slit') => ({
+  id:'S-'+String(number).padStart(2,'0'), finish:'Standard',cutMode:cutMode==='slit'?'slit':'gaps',
   slots:Array.from({length:8}, (_, i)=>slots[i]||'')
 });
 const baseDefaults = () => ({
@@ -53,12 +53,14 @@ function restoreProject(saved) {
   for(const key of ['typeOverrides','typeGlyphs','setTotals','catalogCollections']){
     if(!next[key]||typeof next[key]!=='object'||Array.isArray(next[key]))next[key]={};
   }
-  next.sheets=next.sheets.map((sheet,index)=>({...newPrintSheet(index+1,sheet.slots),finish:sheet.finish||'Standard'}));
+  // Older backups deliberately retain their original sheet spacing.
+  next.sheets=next.sheets.map((sheet,index)=>({...newPrintSheet(index+1,sheet.slots,printCutMode(sheet)),finish:sheet.finish||'Standard'}));
   next.templates=Array.isArray(next.templates)?next.templates.filter(t=>typeof t?.id==='string'&&typeof t.name==='string'):[];
   next.cards=next.cards.map(value=>{
     const card={...MNC_CARD_METADATA.migrate(game.migrateCharacter(value),next.catalogCollections[value.collectionId])};
     if (card.frontLayout) card.frontLayout=front.settings(card.frontLayout);
     if (card.layoutDesign) card.layoutDesign=MNC_LAYOUT.normalize(card.layoutDesign);
+    MNC_OUTER_BORDER.setJoin(card,card.joinedBorder);
     if (card.artCutout) card.artCutout=MNC_ART_CUTOUT.normalize(card.artCutout);
     if (card.mirrorMask) card.mirrorMask=MNC_MIRROR_MASK.normalize(card.mirrorMask);
     delete card.shapePreview;
@@ -546,8 +548,8 @@ function attachListeners(){
  $('foilExport').onclick=()=>downloadText(JSON.stringify({cardId:$('foilCard').value,recipe:readFoil()},null,2),'mnc_foil_recipe.json','application/json');
  $('foilPNG').onclick=async()=>{const c=cardById($('foilCard').value);if(!c)return;canvasPNG(await cardCanvas(deep(c),{rounded:true,foil:true,recipe:readFoil()}),slug(c.id)+'_foil_preview.png')};
  $('foilMaskPNG').onclick=()=>{let c=cardById($('foilCard').value);if(!c)return;canvasPNG(makeFoilMask(c,$('foilMask').value),slug(c.id)+'_foil_mask.png')};
- $('addSheet').onclick=()=>{state.sheets.push(newPrintSheet(state.sheets.length+1));persist();renderSheets()};
- $('resetSheets').onclick=()=>{if(!confirm('Replace the print queue with the legacy sample sheets?'))return;const ids=state.cards.filter(c=>!game.isGameCard(c)).slice(0,16).map(c=>c.id);state.sheets=[newPrintSheet(1,ids.slice(0,8)),newPrintSheet(2,ids.slice(8,16))];persist();renderSheets()};
+ $('addSheet').onclick=()=>{state.sheets.push(newPrintSheet(state.sheets.length+1));persist();renderSheets();window.MNC_chooseProofSheet(state.sheets.length-1)};
+ $('resetSheets').onclick=()=>{if(!confirm('Replace the print queue with the legacy sample sheets?'))return;const ids=state.cards.filter(c=>!game.isGameCard(c)).slice(0,16).map(c=>c.id);state.sheets=[newPrintSheet(1,ids.slice(0,8),'gaps'),newPrintSheet(2,ids.slice(8,16),'gaps')];persist();renderSheets()};
  $('duplexMode').onchange=()=>{state.duplex=$('duplexMode').value;persist()};
  $('backMode').onchange=()=>{state.backMode=$('backMode').value;persist();syncPrintBack()};
  $('bleedOn').onchange=()=>{state.bleed=$('bleedOn').checked;persist()};
@@ -881,7 +883,8 @@ async function drawCard(c,cv,{foil=false,recipe=null,rounded=false,onLayout,onLa
    ctx.clearRect(0,0,CW,CH);
    if(rounded){
      const cut=new Path2D();
-     cut.roundRect(0,0,CW,CH,cardCutRadius(c));
+     const r=MNC_OUTER_BORDER.assemblyRect(c,MNC_LAYOUT.full());
+     cut.roundRect(r.x,r.y,r.w,r.h,cardCutRadius(c));
      ctx.clip(cut);
    }
    const scene=cardScene(ctx,c,{foil,recipe,includeImprint});
@@ -1130,7 +1133,8 @@ function renderSheets() {
     entry.className='sheet-entry';
     entry.open=i===Number($('proofSheet').value||0);
     const header=document.createElement('summary');
-    header.textContent='Sheet '+String(i+1).padStart(2,'0')+' · '+sheet.slots.filter(id=>cardById(id)).length+' / 8 filled';
+    const updateHeader=()=>{header.textContent='Sheet '+String(i+1).padStart(2,'0')+' · '+printCutLabel(sheet)+' · '+sheet.slots.filter(id=>cardById(id)).length+' / 8 filled';};
+    updateHeader();
     entry.append(header);
     const actions=document.createElement('div');
     actions.className='buttonbar sheet-actions';
@@ -1148,6 +1152,27 @@ function renderSheets() {
     dropDownOptions(finish,['Standard','Reverse Holo','Art Holo','Prism','Crazy Holo'].map(v=>[v,v]),sheet.finish);
     finish.onchange=()=>{sheet.finish=finish.value;persist();window.MNC_renderProof();};
     actions.append(finish);entry.append(actions);
+    const cutControls=document.createElement('div');
+    cutControls.className='sheet-cut-controls';
+    const cutLabel=document.createElement('span');
+    cutLabel.textContent='Cut method';cutLabel.className='micro';
+    const cutChoices=document.createElement('div');
+    cutChoices.className='buttonbar sheet-cut-choices';
+    cutChoices.setAttribute('role','group');
+    cutChoices.setAttribute('aria-label','Sheet '+(i+1)+' cut method');
+    for(const [value,label] of [['slit','Slit cut'],['gaps','With gaps']]){
+      const button=document.createElement('button');
+      button.type='button';button.textContent=label;
+      button.dataset.cutMode=value;
+      button.setAttribute('aria-pressed',String(printCutMode(sheet)===value));
+      button.onclick=()=>{
+        sheet.cutMode=value;
+        for(const choice of cutChoices.children)choice.setAttribute('aria-pressed',String(choice.dataset.cutMode===value));
+        updateHeader();persist();window.MNC_chooseProofSheet(i,false);
+      };
+      cutChoices.append(button);
+    }
+    cutControls.append(cutLabel,cutChoices);entry.append(cutControls);
     const slots=document.createElement('div');
     slots.className='sheet-slots';
     for(let j=0;j<8;j++){
@@ -1158,7 +1183,8 @@ function renderSheets() {
       dropDownOptions(select,options,cardById(sheet.slots[j])?sheet.slots[j]:'');
       select.onchange=()=>{
         sheet.slots[j]=select.value;
-        header.textContent='Sheet '+String(i+1).padStart(2,'0')+' · '+sheet.slots.filter(id=>cardById(id)).length+' / 8 filled';
+        updateHeader();
+        updatePrintSummary();
         persist();window.MNC_chooseProofSheet(i,false);
       };
       label.append(select);slots.append(label);
@@ -1166,16 +1192,19 @@ function renderSheets() {
     entry.append(slots);wrap.append(entry);
   }
   if(!state.sheets.length)wrap.textContent='Add a sheet to start the queue.';
-  const count=state.sheets.reduce((total,sheet)=>total+sheet.slots.filter(id=>cardById(id)).length,0);
-  $('sheetsSummary').textContent=`${state.sheets.length} sheets · ${count} cards · ${state.sheets.length*2} PDF pages`;
+  updatePrintSummary();
   $('duplexMode').value=state.duplex||'same';
   syncPrintBack();
   $('includeFinishPreview').checked=!!state.includeFinishPreview;
   $('bleedOn').checked=state.bleed!==false;
   $('backOffsetX').value=state.backOffsetX||0;
   $('backOffsetY').value=state.backOffsetY||0;
-  $('pdfExport').disabled=!count;
   window.MNC_updateProof?.();
+}
+function updatePrintSummary(){
+  const count=state.sheets.reduce((total,sheet)=>total+sheet.slots.filter(id=>cardById(id)).length,0);
+  $('sheetsSummary').textContent=`${state.sheets.length} sheets · ${count} cards · ${state.sheets.length*2} PDF pages`;
+  $('pdfExport').disabled=!count;
 }
 function syncPrintBack() {
   const active=backs.active(state);
@@ -1185,13 +1214,13 @@ function syncPrintBack() {
   $('backMode').value=state.backMode||'mnc';
 }
 function downloadManifest() {
-  const keys=['sheet','pdf_front_page','pdf_back_page','front_row','front_column','slot','card_id','catalog_card_id','collection_id','set_card_number','card_title','asset_id','source_filename','finish','back_mode','duplex_mapping','back_x_mm','back_y_mm','back_design'];
+  const keys=['sheet','pdf_front_page','pdf_back_page','front_row','front_column','slot','card_id','catalog_card_id','collection_id','set_card_number','card_title','asset_id','source_filename','finish','back_mode','duplex_mapping','back_x_mm','back_y_mm','back_design','cut_method'];
   const design=state.backMode==='designed'?backs.active(state):null;
   const records=state.sheets.flatMap((sheet,i)=>sheet.slots.map((id,j)=>{
     const c=cardById(id),a=artById(c?.sourceAssetId);
     return {sheet:i+1,pdf_front_page:2*i+1,pdf_back_page:2*i+2,front_row:Math.floor(j/4)+1,front_column:j%4+1,slot:j+1,card_id:c?.id||'',catalog_card_id:c?.catalogId||'',collection_id:c?.collectionId||'',set_card_number:c?.collectorNumber||'',card_title:c?.title||'',
       asset_id:a?.id||'',source_filename:a?.originalFilename||'',finish:sheet.finish,back_mode:state.backMode,duplex_mapping:state.duplex,back_x_mm:state.backOffsetX,back_y_mm:state.backOffsetY,
-      back_design:design?backs.name(design):''};
+      back_design:design?backs.name(design):'',cut_method:printCutLabel(sheet)};
   }));
   downloadCSV('MNC_Print_Sheets_Manifest.csv',keys,records);
 }
@@ -1210,11 +1239,48 @@ class OfflinePDF{
 }
 function pdfEscape(s){return ascii(s).replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)')}
 const SHEET_W=792, SHEET_H=612;
-function sheetSlot(index,back,project=state) {
+const PRINT_PAD_PIXELS=48, PRINT_PAD_PT=PRINT_PAD_PIXELS*180/CW;
+const printPads=new WeakMap();
+function printCutMode(sheet){return sheet?.cutMode==='slit'?'slit':'gaps';}
+function printCutLabel(sheet){return printCutMode(sheet)==='slit'?'Slit cut':'With gaps';}
+function printOffset(back,project){
   const mm=72/25.4;
-  const x=(.29+index%4*2.64)*72+(back?Number(project.backOffsetX||0)*mm:0);
-  const top=(.59+Math.floor(index/4)*3.82)*72+(back?Number(project.backOffsetY||0)*mm:0);
+  const adjust=value=>clamp(Number(value)||0,-3,3)*mm;
+  return {x:back?adjust(project.backOffsetX):0,y:back?adjust(project.backOffsetY):0};
+}
+function sheetSlot(index,back,project=state,sheet) {
+  const slit=printCutMode(sheet)==='slit',offset=printOffset(back,project);
+  const x=slit?36+index%4*180:(.29+index%4*2.64)*72+offset.x;
+  const top=slit?54+Math.floor(index/4)*252:(.59+Math.floor(index/4)*3.82)*72+offset.y;
   return {x,top,w:180,h:252,bleed:project.bleed===false?0:.04*72};
+}
+// The slit trim never moves. Only the back artwork moves for printer registration.
+// Bleed is outside the assembled block, never between neighbouring cards.
+function slitPlacement(index,back,project=state){
+  const r=sheetSlot(index,back,project,{cutMode:'slit'}),offset=printOffset(back,project);
+  const left=index%4===0?r.bleed:0,right=index%4===3?r.bleed:0;
+  const top=index<4?r.bleed:0,bottom=index>=4?r.bleed:0;
+  return {
+    clip:{x:r.x-left,top:r.top-top,w:r.w+left+right,h:r.h+top+bottom},
+    image:{x:r.x+offset.x-PRINT_PAD_PT,top:r.top+offset.y-PRINT_PAD_PT,
+      w:r.w+2*PRINT_PAD_PT,h:r.h+2*PRINT_PAD_PT}
+  };
+}
+function paddedPrintCanvas(source){
+  if(printPads.has(source))return printPads.get(source);
+  const w=CW,h=CH,b=PRINT_PAD_PIXELS;
+  const cv=document.createElement('canvas');cv.width=w+2*b;cv.height=h+2*b;
+  const ctx=cv.getContext('2d'),sw=source.width,sh=source.height;
+  ctx.fillStyle='#ffffff';ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.drawImage(source,b,b,w,h);
+  ctx.drawImage(source,0,0,sw,1,b,0,w,b);
+  ctx.drawImage(source,0,sh-1,sw,1,b,b+h,w,b);
+  for(const [sx,dx] of [[0,0],[sw-1,w+b]]){
+    ctx.drawImage(source,sx,0,1,sh,dx,b,b,h);
+    for(const [sy,dy] of [[0,0],[sh-1,h+b]])ctx.drawImage(source,sx,sy,1,1,dx,dy,b,b);
+  }
+  printPads.set(source,cv);
+  return cv;
 }
 function trimTicks({x,top,w,h}) {
   return [0,w].flatMap(dx=>[0,h].flatMap(dy=>{
@@ -1222,8 +1288,16 @@ function trimTicks({x,top,w,h}) {
     return [[gx+left*3.5,gy,gx+left*7,gy],[gx,gy+up*3.5,gx,gy+up*7]];
   }));
 }
-function sheetHeading(number,back,finish) {
-  return `MNC | SHEET ${String(number).padStart(2,'0')} | ${back?'BACK':'FRONT'} | ${finish.toUpperCase()} | LETTER LANDSCAPE`;
+function sheetCutTicks(sheet,back,refs,project=state){
+  if(printCutMode(sheet)!=='slit')return refs.flatMap((ref,index)=>ref?trimTicks(sheetSlot(index,back,project,sheet)):[]);
+  if(back)return [];
+  const ticks=[];
+  for(let x=36;x<=756;x+=180)ticks.push([x,54-4.68,x,54-14.4],[x,558+4.68,x,558+14.4]);
+  for(let y=54;y<=558;y+=252)ticks.push([36-4.68,y,36-14.4,y],[756+4.68,y,756+14.4,y]);
+  return ticks;
+}
+function sheetHeading(number,back,finish,sheet) {
+  return `MNC | SHEET ${String(number).padStart(2,'0')} | ${back?'BACK':'FRONT'} | ${finish.toUpperCase()} | ${printCutLabel(sheet).toUpperCase()} | LETTER LANDSCAPE`;
 }
 function sheetFootnote(back) {
   return '2.5 x 3.5 IN CUT | SCALE 100% | '+(back?'CHECK DUPLEX REGISTRATION':'KEEP FRONT/BACK TOGETHER');
@@ -1237,17 +1311,24 @@ function finishOptions(sheet,c,project=state) {
 function printPageCommands(sheet,back,refs,number,project) {
   const cmd=['q 1 1 1 rg 0 0 792 612 re f Q'];
   const color=back?'0.56 0.26 0.16':'0.12 0.31 0.46';
-  cmd.push(`BT /F1 9 Tf ${color} rg 27 588 Td (${pdfEscape(sheetHeading(number,back,sheet.finish))}) Tj ET`);
+  cmd.push(`BT /F1 9 Tf ${color} rg 27 588 Td (${pdfEscape(sheetHeading(number,back,sheet.finish,sheet))}) Tj ET`);
   cmd.push(`BT /F1 8 Tf ${color} rg 27 19 Td (${pdfEscape(sheetFootnote(back))}) Tj ET`);
   for(const [index,ref] of refs.entries()){
     if(!ref)continue;
-    const r=sheetSlot(index,back,project),y=SHEET_H-r.top-r.h;
+    const r=sheetSlot(index,back,project,sheet),y=SHEET_H-r.top-r.h;
     const place=(x,y,w,h)=>`q ${w.toFixed(3)} 0 0 ${h.toFixed(3)} ${x.toFixed(3)} ${y.toFixed(3)} cm /I${index} Do Q`;
-    if(r.bleed)cmd.push(place(r.x-r.bleed,y-r.bleed,r.w+2*r.bleed,r.h+2*r.bleed));
-    cmd.push(place(r.x,y,r.w,r.h));
-    for(const [x0,y0,x1,y1] of trimTicks(r)){
-      cmd.push(`q .19 .24 .30 RG .32 w ${x0.toFixed(3)} ${(SHEET_H-y0).toFixed(3)} m ${x1.toFixed(3)} ${(SHEET_H-y1).toFixed(3)} l S Q`);
+    if(printCutMode(sheet)==='slit'){
+      const {clip,image}=slitPlacement(index,back,project);
+      cmd.push(`q ${clip.x.toFixed(3)} ${(SHEET_H-clip.top-clip.h).toFixed(3)} ${clip.w.toFixed(3)} ${clip.h.toFixed(3)} re W n`);
+      cmd.push(place(image.x,SHEET_H-image.top-image.h,image.w,image.h),'Q');
+    }else{
+      // Preserve the legacy per-card bleed and gutter treatment.
+      if(r.bleed)cmd.push(place(r.x-r.bleed,y-r.bleed,r.w+2*r.bleed,r.h+2*r.bleed));
+      cmd.push(place(r.x,y,r.w,r.h));
     }
+  }
+  for(const [x0,y0,x1,y1] of sheetCutTicks(sheet,back,refs,project)){
+    cmd.push(`q .19 .24 .30 RG .32 w ${x0.toFixed(3)} ${(SHEET_H-y0).toFixed(3)} m ${x1.toFixed(3)} ${(SHEET_H-y1).toFixed(3)} l S Q`);
   }
   return cmd.join('\n')+'\n';
 }
@@ -1272,10 +1353,12 @@ async function exportPDF(){
           if(!c){refs.push(null);continue;}
           const reg=project.backMode==='calibration'?source+1:null;
           const cache=back?backCache:frontCache;
-          const key=back?reg:c.id+'|'+(project.includeFinishPreview?sheet.finish:'Standard');
+          const slit=printCutMode(sheet)==='slit';
+          const key=(slit?'slit|':'gaps|')+(back?reg:c.id+'|'+(project.includeFinishPreview?sheet.finish:'Standard'));
           if(!cache.has(key)){
             const canvas=back?await backCanvas(reg,project):await cardCanvas(c,finishOptions(sheet,c,project));
-            cache.set(key,pdf.imageFromCanvas(canvas));
+            // Separate cache keys retain the original raster for gapped sheets.
+            cache.set(key,pdf.imageFromCanvas(slit?paddedPrintCanvas(canvas):canvas));
           }
           refs.push(cache.get(key));
         }
@@ -1287,7 +1370,7 @@ async function exportPDF(){
       button.textContent='Rendering sheet '+(index+1)+' / '+project.sheets.length+'…';
     }
     pdf.put(pagesRoot,`<< /Type /Pages /Kids [ ${pageIds.map(id=>id+' 0 R').join(' ')} ] /Count ${pageIds.length} >>`);
-    pdf.put(catalog,`<< /Type /Catalog /Pages ${pagesRoot} 0 R >>`);
+    pdf.put(catalog,`<< /Type /Catalog /Pages ${pagesRoot} 0 R /ViewerPreferences << /PrintScaling /None >> >>`);
     dl(pdf.finish(catalog),'MNC_8up_Duplex_'+project.sheets.length+'_Sheets.pdf');
   } catch(error) {
     console.error(error);alert('PDF export failed: '+error.message);
