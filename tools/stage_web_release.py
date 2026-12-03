@@ -38,11 +38,28 @@ def read_shared_release(path):
             raise ValueError("Use a paired release with a three-part version, starting at 0.9.14.")
         # Earlier versions of the Fractal Lab entry module embed local-only art paths.
         shared = SHARED_STUDIO + (SHARED_FRACTAL if tuple(map(int, version.split("."))) >= (0, 9, 25) else [])
+        # Since 0.9.27 the lab uses the same controls in both editions; strip
+        # the local-only source picker before publishing its HTML.
+        shared_html = tuple(map(int, version.split("."))) >= (0, 9, 27)
+        if shared_html:
+            shared = [*shared, "labs/fractal-lab.html"]
         paths = [f"studio/{name}" for name in shared]
         for name in paths:
             if names.count(name) != 1:
                 raise ValueError(f"Expected exactly one {name} in the release.")
         content = {name: archive.read(name) for name in paths}
+        if shared_html:
+            path = "studio/labs/fractal-lab.html"
+            template = content[path].decode("utf-8")
+            picker = ('<select id="artChoice"><option value="">No artwork</option>'
+                      '<option value="assets/fractal-art/demo.webp">Projection Room</option>'
+                      '<option value="custom">Imported artwork</option></select>')
+            browser_html, count = re.subn(r'<select id="artChoice">.*?</select>', picker, template, flags=re.S)
+            if count != 1:
+                raise ValueError("Expected exactly one artwork source selector in Fractal Lab.")
+            if re.search(r'assets/fractal-art/(?!demo\.webp)', browser_html):
+                raise ValueError("Local-only artwork paths remain in Fractal Lab HTML.")
+            content[path] = browser_html.encode("utf-8")
         html = content["studio/index.html"].decode("utf-8")
         if f"<title>MNC Creative Suite · {version}</title>" not in html:
             raise ValueError("The release manifest and studio title show different versions.")

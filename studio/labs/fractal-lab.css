@@ -23,3 +23,21 @@ aside{display:flex;flex-direction:column}.intro,footer,.performance{flex:none}.s
   main {grid-template-columns:minmax(0, 56fr) minmax(0, 44fr);grid-template-rows:minmax(0, 1fr);}
   aside {border-top:0;border-left:1px solid var(--line);}
 }
+
+/* One mode choice, one study choice. Keep source and applicable controls together. */
+.lab-setup label {margin:6px 0 5px;}
+.lab-setup label:first-child {margin-top:0;}
+.lab-setup #studyPicker {margin-top:10px;}
+.lab-setup .mode-help {font-size:11px;line-height:1.4;margin:8px 0 0;}
+.study-actions {margin-top:8px;gap:6px;}
+.study-actions button {flex:1;min-height:32px;}
+.lab-status {overflow-wrap:anywhere;font-size:11px;margin:0 0 7px;color:#d8cfb9;line-height:1.4;}
+.art-notice {position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;max-width:80%;background:#162228eb;border:1px solid var(--line);border-radius:8px;padding:12px 18px;text-align:center;pointer-events:none;z-index:2;}
+@media(max-width:780px),(max-width:1000px) and (max-height:460px) {
+  .lab-setup {padding:8px 12px;}
+  .lab-setup label {display:block;font-size:10px;letter-spacing:.8px;}
+  .lab-setup select {min-height:40px;}
+  .lab-setup #studyPicker {margin-top:8px;}
+  .lab-setup .mode-help {margin:5px 0;}
+  .study-actions button {min-height:40px;}
+}

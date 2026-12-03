@@ -1,5 +1,5 @@
-import {controls} from './fold-model.mjs?v=0.9.25';
-export const cyclePeriods={hue:1,foldPhase:Math.PI/4,rotationZ:360,twist:360,recurrenceSpin:360,rotateXZ:360,rotateXW:360,rotateYW:360,rotateZW:360};
+import {controls} from './fold-model.mjs?v=0.9.27';
+export const cyclePeriods={hue:1,repeatHue:1,repeatOffsetX:2,repeatOffsetY:2,foldPhase:Math.PI/4,rotationZ:360,twist:360,recurrenceSpin:360,rotateXZ:360,rotateXW:360,rotateYW:360,rotateZW:360};
 export function trackSeam(t){if(t.mode!=='forward')return t.mode==='close'?'Smooth return connects the end to the start.':'Retraces the journey.';const period=cyclePeriods[t.key],delta=t.to-t.from;const joined=Math.abs(delta)<1e-8||(period&&Math.abs(delta/period-Math.round(delta/period))<1e-7);return joined?'Endpoints connect. Linear easing with no hold gives steady cyclic motion.':'Visible seam likely: end and start differ. Use a full cycle or smooth return.';}
 export const motionKeys=Object.keys(controls);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));

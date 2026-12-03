@@ -1,6 +1,6 @@
 # MNC Creative Suite for GitHub Pages
 
-The v0.9.26 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
+The v0.9.27 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
 
 In **Layout Designer**, choose **New design** or open a saved card. **Save design** can add a design to **Other designs** or assign it as a card type default or variant. **Current Designs → Shared footer → Character cards → Edit Character footer** lets you place and size Card number, Set Abbrev, Set Symbol, and Footer divider. **Save Character default** applies to new and linked Characters. **Use on saved Character cards** links existing Characters. **All card types** opens the project-wide layout.
 
@@ -19,6 +19,12 @@ In Foil Lab, choose **Foil pattern → Fractals → Kaleidoscope folds** and adj
 In **Print Sheets**, choose **Slit cut** or **With gaps** on each sheet. New sheets default to a centered 10 × 7 inch slit-cut block of eight true-size cards with cut marks in the front margins. Old saved sheets keep their gaps. **Show cut grid (preview only)** never prints grid lines on cards. Always print at Actual size (100%) and test duplex registration.
 
 In **Layout Designer → Outer border → Properties → Joined-card border**, choose a strip or grid and the position of the current card. Border styling continues across the assembly, with no border at joined edges and square internal corners. Companion cards must use matching border settings; their content and artwork are edited individually. The position is saved per card, not as a type default.
+
+### Fractal Lab: modes, studies and repeating artwork
+
+**Exploration mode** controls how the pattern is displayed. **Pattern / study** is the one combined family and starting-study selector. Changing a study keeps your current mode, source image, living color strength, blend, camera and motion tracks. Recursive ink explicitly changes the recursive artwork coupling; the other starting studies adjust the math. Choose **Living artwork** to retain the image and vary its colors using any fractal family, including Feedback tree. **Gentle fold field** retains the earlier living-color study's gentle field geometry. The Living breath motion control still creates the 12-second loop when desired.
+
+**Repeating artwork** tiles the source at its original aspect ratio. Mirrored tiles meet continuously at shared edges; straight tiles preserve orientation and can show seams if the source itself is not tileable. Use Tile density, offsets, hue, zoom, planar rotation, and perspective. Drag to pan through the infinite repeating domain. Animate or use the existing motion tracks and loop exports. Reset to baseline keeps the selected mode: Living artwork restores the source colors, and Repeating artwork centers simple mirror tiles. Send a repeat to Foil Lab as a captured 512 × 512 monochrome intensity map; Foil Lab's lighting remains live.
 
 ## Publish from your GitHub account
 
@@ -49,7 +55,7 @@ Use the same direct local release ZIP for both editions. Put the ZIP in the loca
 From this web checkout, pass the tested ZIP to the release script.
 
 ```bash
-mnc_release="$HOME/repos/frogs/collections/47-mnc-tcg/updates/MNC_Creative_Suite_v0_9_26_Release.zip"
+mnc_release="$HOME/repos/frogs/collections/47-mnc-tcg/updates/MNC_Creative_Suite_v0_9_27_Release.zip"
 python3 tools/stage_web_release.py "$mnc_release"
 python3 tools/stage_web_release.py "$mnc_release" --check
 git diff --stat
