@@ -116,6 +116,8 @@ globalThis.MNC_TYPE_DESIGN = (() => {
   }
 
   function original(id) {
+    if(id==='mega')return MNC_GAME.megaRule;
+    if(id==='jupie')return MNC_GAME.jupieRule;
     if(id==='redshirt')return MNC_GAME.redshirtRule;
     if(id==='sidekick')return 'Draw against Hero, Sidekick or a Redshirt pair. If you revealed {partner} earlier this match, beat Animal and draw with Monster.';
     return '';

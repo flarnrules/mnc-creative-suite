@@ -26,7 +26,7 @@ globalThis.MNC_ART_CUTOUT = (() => {
 
   function placement(card,width,height) {
     const region=MNC_ARTWORK.region(card,width,height);
-    const image=imagePlacement(region.w,region.h,imgBox(card),card.fit||'cover',
+    const image=imagePlacement(region.w,region.h,MNC_ASSEMBLY.rect(card,imgBox(card)),card.fit||'cover',
       Number(card.zoom)||1,Number(card.panX)||0,Number(card.panY)||0);
     const sx=image.w/region.w, sy=image.h/region.h;
     const source={x:image.x-region.x*sx,y:image.y-region.y*sy,w:width*sx,h:height*sy};

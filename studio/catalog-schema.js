@@ -2,7 +2,7 @@
 
 globalThis.MNC_CATALOG_SCHEMA = Object.freeze({
   promoId:'LE26P',
-  families:['Character','Critic','Movie','Item','Archive','Member','Meme','Moment','Location','Byline','Award','Reaction','Artifact'],
+  families:['Character','Critic','Movie','Item','Mega','Jupie Award','Archive','Member','Meme','Moment','Location','Byline','Award','Reaction','Artifact'],
   classifications:['Regular','Secret'],
   statuses:['Draft','In design','Proof','Ready'],
   rarities:['Unassigned','Common','Uncommon','Rare','Ultra Rare','Special'],

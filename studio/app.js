@@ -21,7 +21,7 @@ const newPrintSheet = (number, slots=[], cutMode='slit') => ({
 });
 const baseDefaults = () => ({
   version:projectVersion, typeGlyphs:{},fractal:{sourceAssetId:game.ashArt.id,mode:'kaleido',folds:7,iterations:3,distortion:.36,preserve:.55,color:.72,zoom:1,rotation:0,duration:12},
-  templates:[], cardShapes:[], villainSubtypes:[], assets:[deep(game.ashArt),...deep(window.MNC_STARTER_ASSETS)],
+  templates:[], cardShapes:[], villainSubtypes:[], cardAssemblies:[], assets:[deep(game.ashArt),...deep(window.MNC_STARTER_ASSETS)],
   cards:[deep(game.ashman),...deep(window.MNC_STARTER_CARDS)], sheets:[newPrintSheet(1,[game.ashman.id])],
   customBack:null,backMode:'mnc',backDesigns:[],activeBackDesignId:'',backEditingId:'',
   duplex:'same',includeFinishPreview:false,bleed:true,
@@ -31,7 +31,7 @@ function getDefaults() {
   const project=baseDefaults();
   const starter=window.MNC_CATALOG_STARTER;
   const result=starter?{...catalog.nextProject(project,catalog.plan(project,starter)),catalogFileName:'Starter catalog'}:project;
-  MNC_SET_PLAN.restore(result);MNC_SYMBOLS.restore(result);MNC_TYPE_DESIGN.restore(result);
+  MNC_SET_PLAN.restore(result);MNC_SYMBOLS.restore(result);MNC_TYPE_DESIGN.restore(result);MNC_ASSEMBLY.restore(result);
   return result;
 }
 function restoreProject(saved) {
@@ -64,8 +64,10 @@ function restoreProject(saved) {
     if (card.artCutout) card.artCutout=MNC_ART_CUTOUT.normalize(card.artCutout);
     if (card.mirrorMask) card.mirrorMask=MNC_MIRROR_MASK.normalize(card.mirrorMask);
     delete card.shapePreview;
+    if(['Mega','Jupie Award'].includes(card.family))card.parentFamily=game.parentFamily(card.family);
     return card;
   });
+  MNC_ASSEMBLY.restore(next);
   MNC_SET_PLAN.restore(next);
   MNC_SYMBOLS.restore(next);
   MNC_TYPE_DESIGN.restore(next);
@@ -118,14 +120,24 @@ function persist() {
   saveTimer=setTimeout(writeAutosave,250);
 }
 function editCardFields(card,fields) {
+  if(card.family==='Jupie Award'&&Object.hasOwn(fields,'film')&&!Object.hasOwn(fields,'episode')&&card.film!==fields.film){
+    const matches=(globalThis.MNC_FILM_INDEX||[]).filter(entry=>entry.film===fields.film);
+    fields={...fields,episode:matches.length===1?matches[0].episode:''};
+  }
   Object.assign(card,fields);
   if(catalogCard(card))Object.assign(card.catalogEdits??={},fields);
+  if(MNC_ASSEMBLY.filmKeys.some(key=>Object.hasOwn(fields,key)))MNC_ASSEMBLY.updateFilm(state,card,fields);
 }
 function setCardArtwork(card,id) {
   const asset=artById(id);
-  editCardFields(card,{sourceAssetId:asset?.id||'',artworkFilename:asset?catalog.filenameFor(asset):''});
+  const fields={sourceAssetId:asset?.id||'',artworkFilename:asset?catalog.filenameFor(asset):''};
+  if(MNC_ASSEMBLY.updateArtwork(state,card,fields))return;
+  editCardFields(card,fields);
   card.artworkChosen=true;
   if(asset&&!game.isGameCard(card))card.accent=asset.accent||card.accent;
+}
+function setCardCrop(card,fields) {
+  if(!MNC_ASSEMBLY.updateArtwork(state,card,fields))Object.assign(card,fields);
 }
 window.addEventListener('pagehide',()=>{if(saveTimer!==null)writeAutosave();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&saveTimer!==null)writeAutosave();});
@@ -217,7 +229,7 @@ function catalogCard(card) {
   return Boolean(card?.catalogId&&!card.catalogUnlisted);
 }
 function inWorkingCatalog(card) {
-  return Boolean(card&&!card.catalogUnlisted&&(catalogCard(card)||game.isGameCard(card)));
+  return Boolean(card&&!card.catalogUnlisted&&(catalogCard(card)||game.isGameCard(card)||card.family==='Movie'));
 }
 function collectionFor(card) {
   return catalogCard(card)?state.catalogCollections?.[card.collectionId]:undefined;
@@ -286,7 +298,7 @@ function saveDesignPreset(c,{defaultName,name:enteredName,id}={}) {
 
 function applyDesignPreset(c,t,{refresh=true}={}) {
   const gameTemplate=['Game Frame','Game Full Art'].includes(t.template);
-  if(gameTemplate&&!game.role(c)){alert('Choose Character, Critic, or Item to use this layout.');return false;}
+  if(gameTemplate&&!game.role(c)){alert('Choose a playable card role to use this layout.');return false;}
   const footerMode=front.footerMode(c);
   const keepSharedFooter=footerMode==='character'||footerMode==='shared'&&state.sharedFooter.useForNewCards;
   if(gameTemplate&&!game.isGameCard(c))window.MNC_enableGameFrame?.(c);
@@ -305,6 +317,7 @@ function applyDesignPreset(c,t,{refresh=true}={}) {
   if(t.appearance){
     for(const key of presetAppearanceFields){
       if(!Object.hasOwn(t.appearance,key))continue;
+      if(c.assemblyId&&MNC_ASSEMBLY.cropKeys.includes(key))continue;
       if(key==='collectionFooterMode'&&keepSharedFooter)continue;
       const value=t.appearance[key];
       if(['typeIconGlyph','typeIconAsset','typeSymbol','collectionSymbol','typeSymbolMode','collectionSymbolMode'].includes(key)){
@@ -325,6 +338,7 @@ function applyDesignPreset(c,t,{refresh=true}={}) {
       c.subtype=t.subtype||c.subtype||'';
     }
   }
+  MNC_ASSEMBLY.applyToCard(state,c);
   if(refresh){
     persist();refreshStudio();
     $('presetStatus').textContent='Applied '+t.name+' to '+c.title+'.'+
@@ -401,6 +415,7 @@ function applyTypeDesignPreset(card,id=MNC_SET_PLAN.profileFor(card),{followSymb
   if(followSymbols||compatible&&!preset.symbolSnapshot){
     editCardFields(card,{typeSymbol:null,collectionSymbol:null,typeSymbolMode:'standard',collectionSymbolMode:'standard'});
   }
+  MNC_ASSEMBLY.applyToCard(state,card);
   return !!compatible||!!border||Object.keys(palette).length>0;
 }
 
@@ -453,6 +468,7 @@ function writeTypeDefaultEdits(card,edits,direction){
     if(value===undefined)delete card[edit.key];
     else card[edit.key]=deep(value);
   }
+  MNC_ASSEMBLY.applyToCard(state,card);
 }
 
 function captureTypeDesign(card,id){
@@ -517,10 +533,20 @@ function attachListeners(){
        $('artistLast').value=c.artistLast;
        $('gameCreditFields').hidden=false;
      }else if(linkedFields.has(key))editCardFields(c,{[key]:value});
+     else if(MNC_ASSEMBLY.cropKeys.includes(key))setCardCrop(c,{[key]:value});
      else c[key]=value;
      if(key==='lore')editCardFields(c,{quote:c.lore});
      if(key==='family'){
-       c.parentFamily=c.family==='Critic'?'Member':null;
+       c.parentFamily=game.parentFamily(c.family);
+       if(['Mega','Jupie Award'].includes(c.family)){
+         const defaults=game.newFields(c.family);
+         // A deliberate role change enables the new role without silently
+         // creating or renumbering companion cards.
+         for(const [field,base] of Object.entries(defaults))if(c[field]===undefined)c[field]=base;
+         if(c.family==='Mega'&&!c.assemblyId){c.template='Game Full Art';c.artworkProfile='full';c.artBorder='none';c.artShape='square';}
+         if(!game.isGameCard(c))c.template=defaults.template;
+         if(!game.roles[c.family].timing.includes(c.timing))c.timing=defaults.timing;
+       }
        if(game.role(c)&&game.isGameCard(c))game.changeRole(c,c.family);
        if(!game.role(c)&&['Game Frame','Game Full Art'].includes(c.template))c.template='Standard';
        if(catalogCard(c))editCardFields(c,{timing:c.timing||''});
@@ -576,11 +602,11 @@ function attachListeners(){
      'lore','edition','set','template','accent','tags','gameType','timing','ruleTitle','ruleText','episode','episodeBadge',
      'picker','film','artistFirst','artistLast','collectorNumber','setGlyph','setGlyphAsset','releaseReady','catalogId',
      'collectionId','collectionCode','classification','catalogStatus','artworkFilename','characterCategory','characterType','characterSubtype',
-     'sidekickPartner','quote','notes'];
+     'sidekickPartner','quote','notes','roleSubtype','jupieSeason','assemblyId','assemblyPosition'];
    const rows=state.cards.map(c=>({...c,creditType:MNC_CARD_METADATA.creditType(c),episodeBadge:c.episodeBadge||'Auto',
      actorCredit:MNC_CARD_METADATA.attribution(c).actor,typeIconGlyph:MNC_CARD_METADATA.customIcon(c),
      collectionCode:MNC_CARD_METADATA.collectionCode(c,collectionFor(c)),
-     sidekickPartner:c.characterCategory==='Sidekick'?game.partnerRef(c):'',tags:(c.tags||[]).join('|')}));
+     sidekickPartner:c.characterCategory==='Sidekick'?game.partnerRef(c):'',assemblyPosition:MNC_ASSEMBLY.placement(c)?.position||'',tags:(c.tags||[]).join('|')}));
    downloadCSV('mnc_cards.csv',keys,rows);
  };
  $('exportAssetsCSV').onclick=()=>{let keys=['id','title','originalFilename','kind','credit','source','reviewStatus','sha256','w','h'];downloadCSV('mnc_assets.csv',keys,state.assets)};
@@ -588,8 +614,8 @@ function attachListeners(){
 }
 function csvEscape(v){return '"'+String(v??'').replace(/"/g,'""')+'"'}
 function downloadCSV(name,keys,rows){downloadText('\ufeff'+[keys.map(csvEscape).join(','),...rows.map(row=>keys.map(k=>csvEscape(row[k])).join(','))].join('\r\n'),name,'text/csv;charset=utf-8')}
-function dataDecodeCanvas(file,limit){return new Promise((resolve,reject)=>{let r=new FileReader();r.onerror=()=>reject(new Error('File unreadable'));r.onload=()=>{const im=new Image();im.onload=()=>{const sf=Math.min(1,limit/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*sf);cv.height=Math.round(im.height*sf);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);resolve(cv.toDataURL('image/webp',.9))};im.onerror=()=>reject(new Error('Unsupported image'));im.src=r.result};r.readAsDataURL(file)})}
-async function fileToData(file,limit=1700){if(file.type==='image/gif')return await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file)});return await dataDecodeCanvas(file,limit)}
+function dataDecodeCanvas(file,limit,preservePanorama=false){return new Promise((resolve,reject)=>{let r=new FileReader();r.onerror=()=>reject(new Error('File unreadable'));r.onload=()=>{const im=new Image();im.onload=()=>{const ratio=im.width/im.height,cap=preservePanorama&&(ratio>=2.02||ratio<=.39)?Math.max(4500,limit):limit;const sf=Math.min(1,cap/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(im.width*sf));cv.height=Math.max(1,Math.round(im.height*sf));cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);resolve(cv.toDataURL('image/webp',.9))};im.onerror=()=>reject(new Error('Unsupported image'));im.src=r.result};r.readAsDataURL(file)})}
+async function fileToData(file,limit=1700,preservePanorama=false){if(file.type==='image/gif')return await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file)});return await dataDecodeCanvas(file,limit,preservePanorama)}
 async function importImages(files) {
   const imported=[];
   for(const file of files){
@@ -602,7 +628,8 @@ async function importImages(files) {
         imported.push(stored.id);
         continue;
       }
-      const uri=await fileToData(file);
+      const linked=cardById(currentId);
+      const uri=await fileToData(file,pendingCardDesign?.family==='Mega'||linked?.family==='Mega'||linked?.assemblyId?4500:1700,true);
       const id=uniqueId('ART-',state.assets);
       const image=await imgLoad(uri);
       state.assets.push({id,title:file.name.replace(/\.[^.]+$/,''),file:'',dataURI:uri,originalFilename:file.name,
@@ -686,7 +713,7 @@ function cardDraft(assetId,family='Character',profile,{designId,characterSubtype
   const gameplay=Object.hasOwn(game.roles,family);
   const card={
     title:asset?.title||'Untitled',
-    family, parentFamily:family==='Critic'?'Member':null, rarity:'Unassigned',rarityGlyph:'·',symbols:'',
+    family, parentFamily:game.parentFamily(family), rarity:'Unassigned',rarityGlyph:'·',symbols:'',
     sourceAssetId:asset?.id||'',artworkFilename:asset?catalog.filenameFor(asset):'',artist:'',lore:'',sourceRef:asset?'Asset: '+asset.originalFilename:'',
     edition:'2026 Preview',set:game.release,fit:'cover',zoom:1,panX:0,panY:0,
     typeSymbolMode:'standard',collectionSymbolMode:'standard',
@@ -707,7 +734,7 @@ function cardDraft(assetId,family='Character',profile,{designId,characterSubtype
 }
 
 function openNewCard(card) {
-  state.cards.push(card);
+  if(!state.cards.includes(card))state.cards.push(card);
   currentId=card.id;
   $('cardSearch').value='';
   $('cardScope').value='all';
@@ -723,9 +750,37 @@ function openNewCard(card) {
   return card;
 }
 
+function assemblyCloneFactory(){
+  const reserved=[...state.cards];
+  return (source,tile,index,group)=>{
+    if(!reserved.some(item=>item.id===source.id))reserved.push(source);
+    const card=deep(source);
+    card.id=uniqueId(game.role(card)?'MNC-LX':'MNC-P',reserved);
+    reserved.push(card);
+    const label=tile.label==='Middle'&&group.arrangement==='horizontal'?'Center':tile.label;
+    card.title=(group.name||source.title||'Joined artwork')+' · '+label;
+    card.collectorNumber='';card.releaseReady=false;card.catalogStatus='Draft';
+    if(group.kind==='mega'){card.family='Mega';card.parentFamily='Character';}
+    for(const key of ['catalogId','catalogUnlisted','collectionId','classification','conceptId','catalogEdits','catalogSource',
+      'assemblyId','joinedBorder','foilImprintAssetId','artCutout','shapePreview'])delete card[key];
+    return card;
+  };
+}
+
+function createLinkedAssembly(card,{layoutId='h3',position,kind=card.family==='Mega'?'mega':'artwork'}={}){
+  return MNC_ASSEMBLY.create(state,card,{layoutId,position,kind,cloneMember:assemblyCloneFactory()});
+}
+
 function createCard(assetId,family='Character',profile,options) {
   const card=cardDraft(assetId,family,profile,options);
   card.id=uniqueId(game.role(card)?'MNC-LX':'MNC-P',state.cards);
+  if(family==='Mega'){
+    // New Mega is a complete three-piece group, with the middle selected.
+    // Keep the type's chosen visual design; the stock Mega is edge-to-edge.
+    Object.assign(card,{fit:'cover',zoom:1,panX:0,panY:0});
+    const group=createLinkedAssembly(card,{layoutId:'h3',position:'middle',kind:'mega'});
+    card.title=group.name+' · Center';
+  }
   return openNewCard(card);
 }
 
@@ -740,6 +795,7 @@ function duplicateCard() {
     card.releaseReady=false;
   }
   for(const key of ['catalogId','catalogUnlisted','catalogStatus','collectionId','classification','conceptId','catalogEdits','catalogSource'])delete card[key];
+  if(card.assemblyId){delete card.assemblyId;MNC_OUTER_BORDER.setJoin(card,null);}
   return openNewCard(card);
 }
 function refreshAssetsFilter(){let current=$('assetFilter').value;dropDownOptions($('assetFilter'),[['','All artwork types'],...Array.from(new Set(state.assets.map(a=>a.kind))).sort().map(t=>[t,t])],current)}
@@ -751,7 +807,7 @@ function renderCardList() {
     const working=inWorkingCatalog(c);
     if ((scope==='game'&&!working)||(scope==='archive'&&working)) continue;
     const type=game.visualFor(c,state.typeOverrides)?.name||'';
-    if (query && ![c.title,c.id,c.catalogId,c.family,c.characterCategory,c.characterType,type].join(' ').toLowerCase().includes(query)) continue;
+    if (query && ![c.title,c.id,c.catalogId,c.family,c.characterCategory,c.characterType,type,MNC_ASSEMBLY.groupFor(state,c)?.name].join(' ').toLowerCase().includes(query)) continue;
     const row=document.createElement('button');
     row.type='button';
     row.className='card-tile'+(c.id===currentId?' active':'');
@@ -762,7 +818,7 @@ function renderCardList() {
     if(asset){thumb.src=assetURI(asset)||'';thumb.alt='';thumb.loading='lazy';}
     const labels=document.createElement('span');
     const variant=c.characterCategory==='Creature'?c.characterType:!c.characterCategory?type:'';
-    labels.innerHTML=`<b>${safe(c.title)}</b><span>${safe([c.family,c.characterCategory,variant,c.catalogStatus].filter(Boolean).join(' · '))}</span>`;
+    labels.innerHTML=`<b>${safe(c.title)}</b><span>${safe([c.family,c.characterCategory,variant,MNC_ASSEMBLY.partLabel(c),c.catalogStatus].filter(Boolean).join(' · '))}</span>`;
     row.append(thumb,labels);
     row.onclick=()=>{
       currentId=c.id;
@@ -799,6 +855,7 @@ function refreshStudio(){
   renderTemplateOptions(switched?'':undefined);
   if(!c){
     studioFrame++;
+    window.MNC_ASSEMBLY_UI?.prepare(null);
     $('cardPreview').getContext('2d').clearRect(0,0,CW,CH);
     return;
   }
@@ -862,6 +919,15 @@ function fitImage(ctx,im,rect,fit,zoom=1,px=0,py=0) {
  ctx.clip();
  ctx.drawImage(im,destination.x,destination.y,destination.w,destination.h);
  ctx.restore();
+}
+// Each tile views the *same* master-art coordinate plane. Card-specific art
+// windows and text remain local; the outer renderer still clips at trim.
+function fitCardArtwork(ctx,im,rect,c){
+  if(!MNC_ASSEMBLY.placement(c))return fitImage(ctx,im,rect,c.fit||'cover',Number(c.zoom)||1,Number(c.panX)||0,Number(c.panY)||0);
+  const master=MNC_ASSEMBLY.rect(c,rect);
+  const d=imagePlacement(im.width,im.height,master,c.fit||'cover',Number(c.zoom)||1,Number(c.panX)||0,Number(c.panY)||0);
+  ctx.save();ctx.beginPath();ctx.rect(rect.x,rect.y,rect.w,rect.h);ctx.clip();
+  ctx.drawImage(im,d.x,d.y,d.w,d.h);ctx.restore();
 }
 function textWithOutline(ctx,txt,x,y,style={}){ctx.save();ctx.textBaseline='alphabetic';ctx.textAlign=style.align||'left';ctx.fillStyle=style.color||'#ffffff';ctx.strokeStyle=style.stroke||'#11131b';ctx.lineWidth=style.line??5;ctx.lineJoin='round';ctx.font=style.font||'700 42px system-ui';ctx.shadowColor='rgba(0,0,0,.72)';ctx.shadowBlur=5;ctx.strokeText(txt,x,y);ctx.fillText(txt,x,y);ctx.restore()}
 function fittedText(ctx,txt,limit,size=46){let fontSize=size;ctx.font=`800 ${fontSize}px system-ui`;while(ctx.measureText(txt).width>limit&&fontSize>19){fontSize-=1;ctx.font=`800 ${fontSize}px system-ui`}return fontSize}
@@ -962,7 +1028,7 @@ function addLegacyLayers(scene,ctx,c,{foil,recipe}={}){
      return;
    }
    if(c.fit==='contain'){ctx.fillStyle=accent;ctx.fillRect(rect.x,rect.y,rect.w,rect.h);}
-   fitImage(ctx,image,rect,c.fit||'cover',Number(c.zoom)||1,Number(c.panX)||0,Number(c.panY)||0);
+   fitCardArtwork(ctx,image,rect,c);
  },{adjustBox:true});
  MNC_ART_CUTOUT.addLayer(scene,c);
  MNC_OUTER_BORDER.addLayer(scene,c);
@@ -1103,6 +1169,10 @@ async function drawStudioPreview(){
   if(!c)return;
   const frame=++studioFrame;
   try {
+    if(window.MNC_ASSEMBLY_UI?.prepare(c)){
+      await window.MNC_ASSEMBLY_UI.draw(c,()=>frame===studioFrame);
+      return;
+    }
     const cv=await cardCanvas(deep(c),{rounded:true});
     if(frame!==studioFrame)return;
     const preview=$('cardPreview');

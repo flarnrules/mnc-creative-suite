@@ -58,7 +58,15 @@
     $('ldRedo').disabled=!entry?.redo.length;
   }
 
+  function syncSharedEdit(card,before){
+    if(card===typeDraft?.card||!MNC_ASSEMBLY.groupFor(state,card))return;
+    const fields=Object.fromEntries(MNC_ASSEMBLY.artworkKeys.filter(key=>json(before[key])!==json(card[key])).map(key=>[key,card[key]]));
+    if(Object.keys(fields).length)MNC_ASSEMBLY.updateArtwork(state,card,fields);
+    if(MNC_ASSEMBLY.borderFingerprint(before)!==MNC_ASSEMBLY.borderFingerprint(card))MNC_ASSEMBLY.updateBorder(state,card);
+  }
+
   function checkpoint(card,before) {
+    syncSharedEdit(card,before);
     const edits=[];
     for(const key of new Set([...Object.keys(before),...Object.keys(card)])){
       if(json(before[key])!==json(card[key]))edits.push([key,before[key],card[key]===undefined?undefined:deep(card[key])]);
@@ -79,6 +87,7 @@
     const h=history(card), change=h[direction].pop();
     if(!change)return;
     const undo=direction==='undo';
+    const prior=deep(card);
     const restored=[];
     for(const [key,before,after] of change){
       if(json(card[key])!==json(undo?after:before))continue;
@@ -88,6 +97,7 @@
       restored.push([key,before,after]);
     }
     if(restored.length)h[undo?'redo':'undo'].push(restored);
+    syncSharedEdit(card,prior);
     saveCardEdit(card);
     showHistory();
     message(restored.length?(undo?'Layout edit undone.':'Layout edit redone.'):'This edit was superseded by later changes.');
@@ -303,6 +313,7 @@
         if(!card)return;
         before??=deep(card);
         apply(card);
+        syncSharedEdit(card,before);
         saveCardEdit(card);
         repaint();
       };
@@ -537,11 +548,12 @@
   function artFields(card) {
     const host=fields('Artwork');
     input(host,'Source image',card.sourceAssetId||'',setCardArtwork,{choices:assetChoices()});
-    input(host,'Fit',card.fit||'cover',(c,value)=>{c.fit=value;},{choices:[['cover','Cover'],['contain','Contain']]});
-    input(host,'Crop zoom',card.zoom??1,(c,value)=>{c.zoom=value||1;},{type:'number',min:.2,max:6,step:.01});
+    if(MNC_ASSEMBLY.groupFor(state,card))host.append(node('p','Source and crop apply to every linked piece; window geometry is local.','ld-muted'));
+    input(host,'Fit',card.fit||'cover',(c,value)=>setCardCrop(c,{fit:value}),{choices:[['cover','Cover'],['contain','Contain']]});
+    input(host,'Crop zoom',card.zoom??1,(c,value)=>setCardCrop(c,{zoom:value||1}),{type:'number',min:.2,max:6,step:.01});
     const axes=pair(host);
     for(const [key,label] of [['panX','Pan X'],['panY','Pan Y']]){
-      input(axes,label,card[key]??0,(c,value)=>{c[key]=value||0;},{type:'number',min:-1,max:1,step:.01});
+      input(axes,label,card[key]??0,(c,value)=>setCardCrop(c,{[key]:value||0}),{type:'number',min:-1,max:1,step:.01});
     }
     if(card.template==='Standard'||game.isGameCard(card)&&card.template!=='Game Full Art'){
       input(host,'Window shape',card.artShape||'rounded',(c,value)=>{c.artShape=value;c.artShapeId='';},
@@ -727,6 +739,11 @@
     const model=MNC_OUTER_BORDER;
     const join=model.joinPlacement(card),kind=join?.arrangement||'single';
     const host=fields('Joined-card border');
+    if(MNC_ASSEMBLY.groupFor(state,card)){
+      host.append(node('p',MNC_ASSEMBLY.partLabel(card)+' · linked artwork. The perimeter style follows the entire group.','ld-muted'));
+      action(host,'Manage positions in Card Designer',()=>{window.MNC_openStudioCard(card);window.MNC_editCardSection?.('art');$('assemblyPanel').open=true;});
+      return;
+    }
     const choose=(c,arrangement,pieces,position)=>{
       const grid=model.joinGrid(arrangement,pieces);
       const tile=grid.tiles.find(item=>item.id===position)||grid.tiles[0];

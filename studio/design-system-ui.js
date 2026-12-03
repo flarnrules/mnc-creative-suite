@@ -90,12 +90,12 @@
     if(reused){slot.cardId=reused.id;return reused;}
     const gameFields=game.roles[info.family]?game.newFields(info.family):{};
     card={...gameFields,id:uniqueId('MNC-LX',state.cards),title:slot.name.trim(),family:info.family,
-      template:info.family==='Movie'?'Standard':'Game Frame',set:game.release,collectionCode:'LX26',
-      collectorNumber:'',classification:'Regular',edition:plan().edition,artworkProfile:'standard',
+      template:info.family==='Movie'?'Standard':gameFields.template||'Game Frame',set:game.release,collectionCode:'LX26',
+      collectorNumber:'',classification:'Regular',edition:plan().edition,artworkProfile:gameFields.artworkProfile||'standard',
       artist:'',sourceAssetId:'',rarity:'Unassigned',catalogStatus:'Draft',releaseReady:false,
       typeSymbolMode:'standard',collectionSymbolMode:'standard',setGlyph:'🍸',
       characterCategory:info.category||'',characterType:info.type||'',
-      roleSubtype:info.subtype||'',parentFamily:info.family==='Critic'?'Member':null};
+      roleSubtype:info.subtype||'',parentFamily:game.parentFamily(info.family)};
     const art=catalog.namedArtwork(card,state.assets);
     if(art)card.sourceAssetId=art.id;
     state.cards.push(card);slot.cardId=card.id;
@@ -303,9 +303,9 @@
     $('openSavedCards').disabled=!state.cards.length;
     const profiles=planModel.definitions;
     const groups=[
-      ['Characters',[...profiles.filter(profile=>profile.family==='Character'),playableProfile('creature')]],
+      ['Characters',[...profiles.filter(profile=>profile.family==='Character'),playableProfile('creature'),...profiles.filter(profile=>profile.family==='Mega')]],
       ['Critics & films',profiles.filter(profile=>['Critic','Movie'].includes(profile.family))],
-      ['Items',itemGroups]
+      ['Items',[...itemGroups,...profiles.filter(profile=>profile.family==='Jupie Award')]]
     ];
     $('designChoices').replaceChildren(...groups.map(([name,entries])=>{
       const group=element('section',undefined,'design-group'),grid=element('div',undefined,'design-grid');
@@ -967,6 +967,7 @@
     const example=draftFor($('symbolProfile').value);
     borders.applyStandard(card,borders.standard(example));
     card.borderColor=borders.color(example);
+    MNC_ASSEMBLY.updateBorder(state,card);
     persist();setStatus('typeBorderStatus','Applied the starting border to '+card.title+'.');
   };
   $('standardSource').onchange=()=>setStatus('symbolDesignStatus','');
@@ -1022,14 +1023,16 @@
   }
 
   function syncItemSetGroup(card=current()) {
-    const isItem=card?.family==='Item';
+    const isItem=game.isItem(card);
     $('cardItemSetControls').hidden=!isItem;
     if(!isItem)return;
     const automatic=planModel.definition(planModel.profileFor(card));
     const group=planModel.definition(planModel.groupFor(card));
     const selected=itemGroups.some(entry=>entry.id===card.itemSetGroup)?card.itemSetGroup:'';
-    dropDownOptions($('cardItemSetGroup'),[['','From card subtype · '+automatic.name],
-      ...itemGroups.map(entry=>[entry.id,entry.name])],selected);
+    const fixed=card.family==='Jupie Award';
+    $('cardItemSetGroup').disabled=fixed;
+    dropDownOptions($('cardItemSetGroup'),fixed?[['','Jupie awards · fixed type']]:[['','From card subtype · '+automatic.name],
+      ...itemGroups.map(entry=>[entry.id,entry.name])],fixed?'':selected);
     const linked=itemLinks(card)[0];
     const eligible=canLink(card);
     $('cardOpenSetSlots').disabled=!eligible&&!linked;
@@ -1061,7 +1064,7 @@
 
   $('cardOpenSetSlots').onclick=()=>{
     const card=current();
-    if(card?.family!=='Item')return;
+    if(!game.isItem(card))return;
     const linked=itemLinks(card)[0];
     if(!canLink(card)&&!linked)return;
     selectSetGroup(linked?.group.id||planModel.groupFor(card));

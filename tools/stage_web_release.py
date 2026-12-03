@@ -24,6 +24,16 @@ labs/fold-model.mjs labs/fractal-families.mjs labs/fractal-lab.css
 labs/loop-gif.mjs labs/mnc-foil-bridge.js labs/motion-model.mjs labs/palette.mjs
 """.split()
 SHARED_FRACTAL = ["labs/fractal-families.glsl", "labs/fractal-lab.mjs"]
+SHARED_ASSEMBLY = ["assembly-model.js", "assembly-ui.js", "assembly.css"]
+
+# The public demo must not include film or award records from a personal
+# MNC workbook. The same editor works with manual entries and saved cards.
+WEB_FILM_INDEX = b"""'use strict';
+/* Public browser edition: choose films and awards from your own saved cards.
+   The local release's workbook-derived presets stay in the private project. */
+globalThis.MNC_FILM_INDEX = [];
+globalThis.MNC_JUPIE_PRESETS = [];
+"""
 
 
 def read_shared_release(path):
@@ -43,11 +53,18 @@ def read_shared_release(path):
         shared_html = tuple(map(int, version.split("."))) >= (0, 9, 27)
         if shared_html:
             shared = [*shared, "labs/fractal-lab.html"]
+        shared_assembly = tuple(map(int, version.split("."))) >= (0, 9, 28)
+        if shared_assembly:
+            shared = [*shared, *SHARED_ASSEMBLY]
+            if names.count("studio/mnc-film-index.js") != 1:
+                raise ValueError("Expected exactly one local film index in the release.")
         paths = [f"studio/{name}" for name in shared]
         for name in paths:
             if names.count(name) != 1:
                 raise ValueError(f"Expected exactly one {name} in the release.")
         content = {name: archive.read(name) for name in paths}
+        if shared_assembly:
+            content["studio/mnc-film-index.js"] = WEB_FILM_INDEX
         if shared_html:
             path = "studio/labs/fractal-lab.html"
             template = content[path].decode("utf-8")

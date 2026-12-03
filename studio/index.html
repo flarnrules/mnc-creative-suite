@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-<title>MNC Creative Suite · 0.9.27</title><link rel="stylesheet" href="style.css?v=0.9.26"><link rel="stylesheet" href="back-studio.css"><link rel="stylesheet" href="shape-studio.css?v=0.9.24"><link rel="stylesheet" href="design-system.css?v=0.9.21"><link rel="stylesheet" href="layout-designer.css?v=0.9.26"><link rel="stylesheet" href="workspace.css?v=0.9.21"></head>
+<title>MNC Creative Suite · 0.9.28</title><link rel="stylesheet" href="style.css?v=0.9.26"><link rel="stylesheet" href="back-studio.css"><link rel="stylesheet" href="shape-studio.css?v=0.9.24"><link rel="stylesheet" href="design-system.css?v=0.9.21"><link rel="stylesheet" href="layout-designer.css?v=0.9.26"><link rel="stylesheet" href="workspace.css?v=0.9.21"><link rel="stylesheet" href="assembly.css?v=0.9.28"></head>
 <body>
-<header class="mast" id="suiteTray" hidden><div class="brand"><div class="brand-mark" aria-hidden="true"><span class="r">m</span><span class="b">n</span><span class="g">c</span></div><div><h1>Movie Night Club <b>Creative Suite</b></h1><p>TRADING CARD WORKSHOP</p></div></div><div class="mast-side"><span class="pill">v0.9.27</span><span class="pill gold">LIQUOR EXCHANGE · DEC 12 2026</span></div></header>
+<header class="mast" id="suiteTray" hidden><div class="brand"><div class="brand-mark" aria-hidden="true"><span class="r">m</span><span class="b">n</span><span class="g">c</span></div><div><h1>Movie Night Club <b>Creative Suite</b></h1><p>TRADING CARD WORKSHOP</p></div></div><div class="mast-side"><span class="pill">v0.9.28</span><span class="pill gold">LIQUOR EXCHANGE · DEC 12 2026</span></div></header>
 <div class="suite-nav"><button id="suiteTrayToggle" type="button" aria-controls="suiteTray" aria-expanded="false" title="Show suite header">Header</button><nav id="suiteTabs" class="tabs" aria-label="Workspace sections"><button type="button" class="active" data-tab="visualLanguage">Current Designs</button>
 <button type="button" data-tab="library">Artwork</button>
 <button type="button" data-tab="studio">Card Designer</button>
@@ -467,8 +467,16 @@
   <div id="cardList" class="card-list"></div>
 </aside>
 <div class="preview-pane panel">
+  <div id="assemblyPreviewTools" class="assembly-preview-tools" hidden>
+    <div class="assembly-view-switch" role="group" aria-label="Linked card preview">
+      <button id="assemblySingle" type="button" aria-pressed="true">Single card</button>
+      <button id="assemblyAll" type="button" aria-pressed="false">Assembly</button>
+    </div>
+    <label class="assembly-part-label"><span class="sr-only">Active piece</span><select id="assemblyActivePart" aria-label="Active piece"></select></label>
+  </div>
   <div class="canvas-frame">
     <canvas id="cardPreview" width="750" height="1050" aria-label="Rendered trading card preview"></canvas>
+    <div id="assemblyPreview" class="assembly-preview-grid" role="group" aria-label="Complete linked artwork" hidden></div>
     <p id="cardPreviewEmpty" class="muted" hidden>Choose a saved card or start a new one.</p>
   </div>
   <div class="card-preview-bar">
@@ -481,7 +489,7 @@
     </div>
   </div>
 </div>
-<aside id="rightPane" class="panel rightPane"><label class="label">Title<input id="c_title"></label><div class="pair"><label class="label">Role / family<select id="c_family"><option>Character</option><option>Movie</option><option>Member</option><option>Critic</option><option>Meme</option><option>Item</option><option>Archive</option><option>Moment</option><option>Location</option><option>Byline</option><option>Award</option><option>Reaction</option><option>Artifact</option></select></label><label class="label">Rarity<select id="c_rarity"><option>Unassigned</option><option>Common</option><option>Uncommon</option><option>Rare</option><option>Ultra Rare</option><option>Special</option></select></label></div>
+<aside id="rightPane" class="panel rightPane"><label class="label">Title<input id="c_title"></label><div class="pair"><label class="label">Role / family<select id="c_family"><option>Character</option><option>Mega</option><option>Movie</option><option>Member</option><option>Critic</option><option>Meme</option><option>Item</option><option>Jupie Award</option><option>Archive</option><option>Moment</option><option>Location</option><option>Byline</option><option>Award</option><option>Reaction</option><option>Artifact</option></select></label><label class="label">Rarity<select id="c_rarity"><option>Unassigned</option><option>Common</option><option>Uncommon</option><option>Rare</option><option>Ultra Rare</option><option>Special</option></select></label></div>
 <p id="catalogCardStatus" class="muted tiny catalog-card-status" hidden></p>
 <div id="cardItemSetControls" hidden>
   <div class="item-set-actions">
@@ -526,6 +534,60 @@
     </details>
   </details>
 </div>
+<details id="assemblyPanel" class="panel-section">
+  <summary id="assemblyPanelTitle">Joined artwork</summary>
+  <div id="assemblySetup">
+    <p id="assemblySetupHint" class="muted tiny">One master image can continue across several separate cards. The group shares the source, crop and exterior border; each piece keeps its own content and number.</p>
+    <div class="pair">
+      <label class="label">Arrangement<select id="assemblyLayout"></select></label>
+      <label class="label">This card’s position<select id="assemblyStartPosition"></select></label>
+    </div>
+    <p id="assemblySetupSize" class="muted tiny"></p>
+    <button id="assemblyCreate" type="button" class="accent-btn">Create linked pieces</button>
+    <div id="assemblyAttachControls" hidden>
+      <h4 class="footer-heading">Link to an existing assembly</h4>
+      <label class="label">Assembly<select id="assemblyAttachGroup"></select></label>
+      <label class="label">Empty position<select id="assemblyAttachPosition"></select></label>
+      <button id="assemblyAttach" type="button">Link this saved card</button>
+    </div>
+  </div>
+  <div id="assemblyEditing" hidden>
+    <p id="assemblySummary" class="muted tiny"></p>
+    <label class="label">Assembly name<input id="assemblyGroupName" maxlength="96"></label>
+    <label class="label">Move / swap this piece<select id="assemblyPosition"></select></label>
+    <p id="assemblySharedHelp" class="muted tiny"></p>
+    <div class="buttonbar">
+      <button id="assemblyEditArt" type="button">Shared artwork &amp; crop</button>
+      <button id="assemblyQueue" type="button">Queue all pieces</button>
+      <button id="assemblyFill" type="button" hidden>Restore missing pieces</button>
+    </div>
+    <details id="megaCounterPanel" class="inspector-subsection" hidden>
+      <summary>Mega · named counters</summary>
+      <p class="muted tiny">Choose up to two exact counter combinations: one Character plus an unused Item (a Jupie must also be eligible), or two distinct Redshirts. The assembled Mega beats ordinary plays unless a named counter is revealed. A Mega draws against another Mega.</p>
+      <div id="megaCounterRows"></div>
+      <p class="muted tiny">Names print on the center card. No counters are assigned automatically.</p>
+    </details>
+    <details class="inspector-subsection">
+      <summary>Manage membership</summary>
+      <p class="muted tiny">Detaching keeps the physical card design and source file; its crop returns to an independent view of the drawing.</p>
+      <button id="assemblyDetach" type="button">Detach this piece</button>
+    </details>
+  </div>
+  <p id="assemblyStatus" class="status-line" role="status"></p>
+</details>
+<details id="jupieAwardPanel" class="panel-section" hidden open>
+  <summary>Jupie award &amp; eligibility</summary>
+  <label class="label">Use an MNC award (optional)<select id="jupiePreset"></select></label>
+  <label class="label">Award category<input id="jupieAwardCategory" maxlength="80" placeholder="e.g. Best Makeup &amp; Costumes"></label>
+  <div class="pair">
+    <label class="label">Award season<input id="jupieAwardSeason" maxlength="24" placeholder="e.g. 4"></label>
+    <label class="label">MNC episode (optional)<input id="jupieAwardEpisode" maxlength="20"></label>
+  </div>
+  <label class="label">Winning film<input id="jupieWinningFilm" maxlength="95" list="jupieFilmOptions" placeholder="Exact movie title"></label>
+  <datalist id="jupieFilmOptions"></datalist>
+  <p id="jupieEligibilityNote" class="match-readout"></p>
+  <p class="muted tiny">The movie-based requirement is separate from the award’s unique power below. The award uses the same one-Item-per-match allowance; a Movie card is optional.</p>
+</details>
 <details id="cardWriting" class="panel-section" open><summary>Type rule, quote &amp; special power</summary>
 <h4 class="footer-heading">Shared type rule</h4>
 <label class="label">Wording for this card<select id="cardTypeRuleMode"><option value="inherit">Follow type rule</option><option value="custom">This card only</option><option value="hidden">Do not print</option></select></label>
@@ -791,9 +853,9 @@
   <div class="sectionhead"><div><h2>Game &amp; Set</h2><p>Two-player rules and the December 12 promo pool.</p></div><button id="addGolden">Open Golden Jupie</button></div>
   <div class="tool-scroll" tabindex="0" aria-label="Game and set content">
 <div class="game-guide">
-    <article class="panel"><h3>Build your hand</h3><p>Choose three different Characters and up to three more distinct Redshirts. Reveal your Critic to activate its passive effect and keep up to one Item in hand.</p></article>
-    <article class="panel"><h3>Commit and reveal</h3><p>Play one Character or two Redshirts face down. Mark a pair’s lead and support before revealing together. Apply Critic passives and On reveal rules, compare the plays, then resolve After matchup and End of round effects.</p><p>Winners return to hand. On a draw, both plays return. Put defeated Characters in a loss pile and remember every Character you revealed for Sidekick partners.</p></article>
-    <article class="panel"><h3>Win the match</h3><p>The first player to lose three Characters loses the match. Both cards in a defeated Redshirt pair count. When the result would end the match, each player can reveal an unused Item with Before match ends timing. Resolve those effects before confirming the outcome.</p><p>If both players reach three losses together, the match is a draw. A card’s specific rule can override the default result.</p></article>
+    <article class="panel"><h3>Build your hand</h3><p>Choose three different Characters and up to three more distinct Redshirts. Reveal your Critic to activate its passive effect and keep up to one Item (including a Jupie Award) in hand. An additional Movie card is optional, and highly recommended: display it alongside your Critic to unlock matching Jupies.</p><p class="tiny muted">Mega pieces occupy physical cards; finalize their deck allowance during playtesting.</p></article>
+    <article class="panel"><h3>Commit and reveal</h3><p>Play one Character, two Redshirts, or all three matching Mega pieces face down. Mark a Redshirt pair’s lead and support before revealing together. Apply Critic passives and On reveal rules, compare plays, then resolve After matchup and End of round effects.</p><p>Ordinary winners and draws return to hand. Discard every Mega piece after its round even when it wins or draws. Put defeated Characters in the loss pile and remember the prior reveals for Sidekick partners.</p></article>
+    <article class="panel"><h3>Win the match</h3><p>The first player to lose three Characters loses the match. Both cards in a defeated Redshirt pair count. A defeated Mega counts as one loss; discarding its pieces after a win or draw is not a defeat. When the result would end the match, each player can reveal an unused Item with Before match ends timing. Resolve those effects before confirming the outcome.</p><p>If both players reach three losses together, the match is a draw. A card’s specific rule can override the default result.</p></article>
   </div>
   <div class="panel game-matrix-panel">
     <div class="previewheading"><h3>Character matchups</h3><button id="exportMatrix">Export matchups CSV</button></div>
@@ -801,6 +863,8 @@
     <dl class="matchup-guide">
       <div><dt>Redshirt</dt><dd>A lone Redshirt draws with another lone Redshirt and loses to all other plays. A pair beats Villain or one Redshirt, draws against Hero, Sidekick or another pair, and loses to Creature. Only the lead can use its special rule. Both cards count if the pair is defeated.</dd></div>
       <div><dt>Sidekick</dt><dd>Draw against Hero or Sidekick. Beat a lone Redshirt. Lose to Villain and Creature. Once you’ve revealed the named partner in an earlier round, beat Animal and draw with Monster. A revealed partner counts whether it lost, survived, or was a Redshirt support.</dd></div>
+      <div><dt>Mega</dt><dd>All three distinct parts from one Mega assembly play as one character. It beats other ordinary plays and draws against another Mega; the specific named counters on its center card override this base result. Discard all pieces after every outcome. A lost Mega counts as one defeat.</dd></div>
+      <div><dt>Jupie Award</dt><dd>One-use Item, not a free second Item. Use only when a Character currently displayed in the round is from the award-winning film, or the matching Movie is out alongside your own Critic. The printed power still applies only at its own timing.</dd></div>
     </dl>
     <div class="match-controls"><label class="label">Test a matchup<select id="testFirst"></select></label><label class="label">Against<select id="testSecond"></select></label><output id="matchResult" aria-live="polite"></output></div>
     <div class="match-defeats">
@@ -811,6 +875,38 @@
     <div class="matrix-scroll" tabindex="0" role="region" aria-label="Character matchup matrix"><table id="matchMatrix"></table></div>
     <details class="type-settings"><summary>Type colors and symbols</summary><div id="typeEditor" class="type-editor"></div></details>
   </div>
+  <details class="panel" id="jupieRuleTest">
+    <summary>Test Jupie eligibility</summary>
+    <p class="muted tiny">Choose the award, the Characters currently displayed (either side of the table), and your optional Movie/Critic. Only the live display counts, not cards in the hand or loss pile.</p>
+    <label class="label">Jupie award<select id="testJupieAward"></select></label>
+    <div class="jupie-display-add">
+      <label class="label">Displayed Character / Mega part<select id="testJupieCharacter"></select></label>
+      <button id="testJupieAdd" type="button">Add displayed card</button>
+    </div>
+    <div id="testJupieDisplayed" class="buttonbar" aria-label="Currently displayed characters"></div>
+    <div class="pair">
+      <label class="label">Your active Critic<select id="testJupieCritic"></select></label>
+      <label class="label">Your active Movie (optional)<select id="testJupieMovie"></select></label>
+    </div>
+    <label class="toggle"><input type="checkbox" id="testJupieItemUsed"> Item use already spent</label>
+    <output id="testJupieResult" class="match-readout" aria-live="polite"></output>
+  </details>
+  <details class="panel" id="megaRuleTest">
+    <summary>Test an assembled Mega</summary>
+    <p class="muted tiny">Try a specific saved Mega against a revealed Character or Redshirt pair. Add an Item to test a named counter. For a Jupie counter, the matching film must be displayed or the opponent must also have its Movie alongside a Critic.</p>
+    <label class="label">Mega assembly<select id="testMegaGroup"></select></label>
+    <div class="pair">
+      <label class="label">Opposing Character<select id="testMegaOpponent"></select></label>
+      <label class="label">Redshirt support (optional)<select id="testMegaSupport"></select></label>
+    </div>
+    <label class="label">Opponent Item (optional)<select id="testMegaItem"></select></label>
+    <label class="toggle"><input type="checkbox" id="testMegaItemUsed"> Opponent Item use already spent</label>
+    <div id="testMegaJupieContext" class="pair" hidden>
+      <label class="label">Opponent’s active Critic<select id="testMegaCritic"></select></label>
+      <label class="label">Opponent’s active Movie<select id="testMegaMovie"></select></label>
+    </div>
+    <output id="testMegaResult" class="match-readout" aria-live="polite"></output>
+  </details>
   <details class="panel" id="numberPlan">
     <summary>LX26 · Draft card numbers</summary>
     <div class="previewheading">
@@ -846,7 +942,7 @@
     </div>
     <div class="panel card-gallery">
       <div class="previewheading view-gallery-heading"><h3>Cards</h3><div class="buttonbar">
-        <label class="label"><span class="sr-only">Filter cards</span><select id="viewFilter"><option value="game">Catalog &amp; game cards</option><option value="all">All designs</option><option value="Character">Characters</option><option value="Critic">Critics</option><option value="Item">Items</option><option value="Movie">Movies</option></select></label>
+        <label class="label"><span class="sr-only">Filter cards</span><select id="viewFilter"><option value="game">Catalog &amp; game cards</option><option value="all">All designs</option><option value="Character">Characters</option><option value="Mega">Mega cards</option><option value="Critic">Critics</option><option value="Item">Items</option><option value="Jupie Award">Jupie awards</option><option value="Movie">Movies</option></select></label>
         <button id="viewSelect" type="button" aria-pressed="false" aria-controls="viewBatch">Select cards</button>
       </div></div>
       <div id="viewBatch" class="view-batch" hidden>
@@ -1126,4 +1222,4 @@
 <div class="data-layout"><div class="panel"><h3>Back up / restore</h3><div class="buttonbar"><button class="accent-btn" id="exportProject">Export project JSON</button><label class="file-label secondary">Import project JSON<input id="importProject" type="file" accept=".json,application/json"></label></div><p class="muted">Keep your project JSON, workbook, and assets folder together. Images imported in browser-only mode are embedded in the JSON.</p><hr><div class="buttonbar"><button id="exportCardsCSV">Export cards CSV</button><button id="exportAssetsCSV">Export assets CSV</button></div></div><div class="panel"><h3>Project status</h3><div id="projectSummary" class="summary-stats"></div><hr><h3>Earlier tools</h3><div class="buttonbar"><button data-tab="fractalLite">Fractal Lite</button><button data-tab="prismLegacy">Prism v0.8</button><button data-tab="foil">Foil Lite</button></div></div></div></div>
 </section>
 </main>
-<script src="edition.js"></script><script src="card-metadata.js"></script><script src="game-model.js?v=0.9.21"></script><script src="catalog-schema.js"></script><script src="catalog-model.js?v=0.9.23"></script><script src="catalog-starter.js"></script><script src="assets.js"></script><script src="asset_image_data.js"></script><script src="back-model.js?v=0.9.21"></script><script src="shape-model.js?v=0.9.24"></script><script src="set-model.js"></script><script src="symbols.js?v=0.9.23"></script><script src="artwork-profiles.js"></script><script src="front-layout.js?v=0.9.23"></script><script src="front-effects.js"></script><script src="outer-border.js?v=0.9.26"></script><script src="layout-design.js?v=0.9.26"></script><script src="art-cutout.js"></script><script src="type-design.js?v=0.9.23"></script><script src="mirror-mask.js"></script><script src="app.js?v=0.9.26"></script><script src="suite.js"></script><script src="standard_and_prism.js?v=0.9.23"></script><script src="glyph_fonts_manifest.js"></script><script src="glyph_font_bridge.js"></script><script src="type-glyphs.js?v=0.9.23"></script><script src="game-frame.js?v=0.9.23"></script><script src="game-studio.js?v=0.9.21"></script><script src="shape-studio.js?v=0.9.24"></script><script src="front-studio.js"></script><script src="mirror-studio.js"></script><script src="back-render.js"></script><script src="back-studio.js?v=0.9.21"></script><script src="print-proof.js?v=0.9.26"></script><script src="vendor/jszip.min.js"></script><script src="catalog-xlsx.js"></script><script src="project-disk.js"></script><script src="catalog-ui.js?v=0.9.21"></script><script src="design-system-ui.js?v=0.9.23"></script><script src="type-design-ui.js?v=0.9.23"></script><script src="glyph-context-ui.js?v=0.9.21"></script><script src="cutout-editor.js?v=0.9.21"></script><script src="layout-fill-inspector.js"></script><script src="layout-designer.js?v=0.9.26"></script><script src="lab-links.js?v=0.9.27"></script></body></html>
+<script src="edition.js"></script><script src="card-metadata.js?v=0.9.28"></script><script src="game-model.js?v=0.9.28"></script><script src="catalog-schema.js?v=0.9.28"></script><script src="catalog-model.js?v=0.9.28"></script><script src="catalog-starter.js"></script><script src="assets.js"></script><script src="asset_image_data.js"></script><script src="back-model.js?v=0.9.21"></script><script src="shape-model.js?v=0.9.24"></script><script src="set-model.js?v=0.9.28"></script><script src="symbols.js?v=0.9.23"></script><script src="artwork-profiles.js?v=0.9.28"></script><script src="front-layout.js?v=0.9.28"></script><script src="front-effects.js"></script><script src="outer-border.js?v=0.9.28"></script><script src="layout-design.js?v=0.9.26"></script><script src="art-cutout.js?v=0.9.28"></script><script src="type-design.js?v=0.9.28"></script><script src="mirror-mask.js"></script><script src="assembly-model.js?v=0.9.28"></script><script src="app.js?v=0.9.28"></script><script src="suite.js"></script><script src="standard_and_prism.js?v=0.9.28"></script><script src="glyph_fonts_manifest.js"></script><script src="glyph_font_bridge.js"></script><script src="type-glyphs.js?v=0.9.23"></script><script src="game-frame.js?v=0.9.28"></script><script src="game-studio.js?v=0.9.28"></script><script src="shape-studio.js?v=0.9.24"></script><script src="front-studio.js"></script><script src="mirror-studio.js"></script><script src="back-render.js"></script><script src="back-studio.js?v=0.9.21"></script><script src="print-proof.js?v=0.9.26"></script><script src="vendor/jszip.min.js"></script><script src="catalog-xlsx.js"></script><script src="project-disk.js?v=0.9.28"></script><script src="catalog-ui.js?v=0.9.21"></script><script src="design-system-ui.js?v=0.9.28"></script><script src="type-design-ui.js?v=0.9.28"></script><script src="glyph-context-ui.js?v=0.9.21"></script><script src="cutout-editor.js?v=0.9.21"></script><script src="layout-fill-inspector.js"></script><script src="layout-designer.js?v=0.9.28"></script><script src="mnc-film-index.js?v=0.9.28"></script><script src="assembly-ui.js?v=0.9.28"></script><script src="lab-links.js?v=0.9.27"></script></body></html>

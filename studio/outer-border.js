@@ -98,7 +98,7 @@ globalThis.MNC_OUTER_BORDER=(()=>{
   }
 
   function applyStartingBand(card){
-    if(card.template==='Standard'||card.template==='Game Frame')setFrame(card,startingBand);
+    if(card.template==='Standard'||card.template==='Game Frame'||card.family==='Mega')setFrame(card,startingBand);
   }
 
   function normalizeStandard(value){

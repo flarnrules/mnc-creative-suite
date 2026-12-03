@@ -30,7 +30,7 @@
     for (const [key,value] of Object.entries(defaults)) {
       if (card[key]===undefined) card[key]=value;
     }
-    if(!game.isGameCard(card))card.template='Game Frame';
+    if(!game.isGameCard(card))card.template=defaults.template;
     game.changeRole(card,family);
     if (!card.ruleText && card.effectText && !card.legacyEffectCopied) {
       card.ruleText=card.effectText;
@@ -49,7 +49,7 @@
     const status=$('ruleFit');
     status.textContent=fit ? '' : 'The rule or quote overlaps another text block or extends beyond the rules area. Adjust its position or size.';
     status.classList.toggle('mnc-error',!fit);
-    const issues=game.readyIssues(c,state.cards);
+    const issues=game.readyIssues(c,state.cards,state);
 
     if(catalogCard(c)&&c.artworkFilename&&!c.sourceAssetId)issues.push('Import '+c.artworkFilename+' into Artwork');
     if (c.sourceAssetId&&!artById(c.sourceAssetId)) issues.push('Link available artwork');
@@ -246,7 +246,9 @@
         editCardFields(c,{releaseReady:value,catalogStatus:value?'Ready':c.catalogStatus==='Ready'?'Draft':c.catalogStatus});
       }
       else if(metadataKeys.has(key))editCardFields(c,{[key]:value});
+      else if(MNC_ASSEMBLY.cropKeys.includes(key))setCardCrop(c,{[key]:value});
       else c[key]=value;
+      if(['frameStyle','frameWidth','frameRadius'].includes(key))MNC_ASSEMBLY.updateBorder(state,c);
       if(key==='showIcons')front.editable(c).matchIcons=value;
       if(key==='showMatchupNames')front.editable(c).matchNames=value;
       if(key==='artShape'){c.artShapeId='';$('frontArtShape').value='';}
@@ -353,6 +355,7 @@
       const {target}=event;
       if(target.type==='color')MNC_TYPE_DESIGN.setColor(c,key,target.value);
       else c[key]=Number(target.value);
+      if(['borderColor','cutRadius'].includes(key))MNC_ASSEMBLY.updateBorder(state,c);
       syncColors(c);persist();drawStudioPreview();
     };
   }
@@ -364,6 +367,7 @@
     const border=MNC_LAYOUT.get(c,'border');
     if(border)delete border.gradient;
     MNC_LAYOUT.cleanLayer(c,'border');
+    MNC_ASSEMBLY.updateBorder(state,c);
     syncColors(c);window.MNC_syncFrontStudio?.();persist();drawStudioPreview();
   };
   $('mncFilmTheme').onchange=event=>{
@@ -406,6 +410,7 @@
   $('deleteDraftCard').onclick=()=>{
     const c=current();
     if(!c||catalogCard(c)||!confirm('Remove '+c.title+' from this project and its print slots?'))return;
+    MNC_ASSEMBLY.remove(state,c);
     state.cards=state.cards.filter(card=>card.id!==c.id);
     for(const sheet of state.sheets)sheet.slots=sheet.slots.map(id=>id===c.id?'':id);
     currentId=state.cards.find(game.isGameCard)?.id||state.cards[0]?.id||null;
@@ -415,7 +420,7 @@
   $('fitArt').onclick=()=>{
     const c=current();
     if(!game.isGameCard(c))return;
-    Object.assign(c,{fit:'cover',zoom:1,panX:0,panY:0});
+    setCardCrop(c,{fit:'cover',zoom:1,panX:0,panY:0});
     persist();refreshStudio();
   };
   $('gameArtUpload').onchange=async e=>{
@@ -424,7 +429,7 @@
     const [id]=await importImages([file]);
     if(id){
       setCardArtwork(c,id);
-      Object.assign(c,{fit:'cover',zoom:1,panX:0,panY:0});
+      setCardCrop(c,{fit:'cover',zoom:1,panX:0,panY:0});
       persist();
       if(currentId===c.id) refreshStudio();
     }
@@ -441,7 +446,7 @@
     const c=current();
     if(window.MNC_frontMoveActive?.())return;
     if(!game.isGameCard(c)||!c.sourceAssetId||e.button!==0||e.altKey)return;
-    const at=pointer(e),r=window.MNC_artBox(c);
+    const at=pointer(e),r=imgBox(c);
     if(at.x<r.x||at.y<r.y||at.x>r.x+r.w||at.y>r.y+r.h)return;
     const overlapsLayer=(c.layers||[]).some(layer=>layer.visible!==false&&
       Math.abs(at.x/CW-layer.x)<=layer.w/2&&Math.abs(at.y/CH-layer.y)<=layer.h/2);
@@ -452,13 +457,13 @@
   },true);
   preview.addEventListener('pointermove',e=>{
     if(!cropDrag||e.pointerId!==cropDrag.id)return;
-    const {c,at,x,y}=cropDrag,r=window.MNC_artBox(c),next=pointer(e);
+    const {c,at,x,y}=cropDrag,r=MNC_ASSEMBLY.rect(c,imgBox(c)),next=pointer(e);
     const asset=artById(c.sourceAssetId);
     const measured=imageSizes.get(assetURI(asset));
     const w=asset?.w||measured?.w||r.w,h=asset?.h||measured?.h||r.h;
     const scale=Math[c.fit==='contain'?'min':'max'](r.w/w,r.h/h)*(c.zoom||1);
-    c.panX=clamp(x+(next.x-at.x)/Math.max(1,(w*scale-r.w)/2),-1,1);
-    c.panY=clamp(y+(next.y-at.y)/Math.max(1,(h*scale-r.h)/2),-1,1);
+    setCardCrop(c,{panX:clamp(x+(next.x-at.x)/Math.max(1,(w*scale-r.w)/2),-1,1),
+      panY:clamp(y+(next.y-at.y)/Math.max(1,(h*scale-r.h)/2),-1,1)});
     $('gamePanX').value=c.panX;$('gamePanY').value=c.panY;
     drawStudioPreview();e.stopImmediatePropagation();
   },true);
@@ -525,7 +530,8 @@
     const total=game.countDefeats(before('testFirstDefeats'),before('testSecondDefeats'),outcome,first.pair?2:1,second.pair?2:1);
     const after='Player 1: '+total.firstTotal+' · Player 2: '+total.secondTotal+' defeats taken.';
     const end=total.winner==='first'?' Player 1 wins.':total.winner==='second'?' Player 2 wins.':'';
-    $('matchDefeatNote').textContent=after+end;
+    const discard=first.mega||second.mega?' Mega: discard every part after the round; a loss counts as one defeat. Named counters can override the base result.':'';
+    $('matchDefeatNote').textContent=after+end+discard;
   }
 
   const testProfiles=game.profiles.filter(type=>!type.variant || groups.Creature.includes(type.name));
@@ -559,7 +565,7 @@
   function promoCards() {
     return state.cards.filter(c=>game.isGameCard(c)&&!c.catalogUnlisted&&
       (catalogCard(c)?c.collectionId===window.MNC_CATALOG_SCHEMA.promoId:c.set===game.release)&&c.releaseReady&&
-      artById(c.sourceAssetId)&&game.readyIssues(c,state.cards).length===0&&window.MNC_gameRuleFits(c));
+      artById(c.sourceAssetId)&&game.readyIssues(c,state.cards,state).length===0&&window.MNC_gameRuleFits(c));
   }
 
   const isChase=c=>c.classification==='Secret'||['Ultra Rare','Special'].includes(c.rarity)||c.conceptId==='golden-jupie';
@@ -570,7 +576,7 @@
   function planValid(rows, eligible) {
     const ids=new Set(eligible.map(c=>c.id));
     return rows.length&&rows.every(row=>Array.isArray(row)&&row.length===3&&
-      row.every((id,index)=>ids.has(id)&&cardById(id)?.family===['Character','Critic','Item'][index]));
+      row.every((id,index)=>ids.has(id)&&(index===2?game.isItem(cardById(id)):cardById(id)?.family===['Character','Critic'][index])));
   }
 
   function renderPool(message) {
@@ -598,7 +604,7 @@
       stat.textContent=type.name+' · '+n;
       return stat;
     }));
-    const eligibleChase=ready.filter(c=>c.family==='Item'&&(c.rarity==='Rare'||isChase(c)));
+    const eligibleChase=ready.filter(c=>game.isItem(c)&&(c.rarity==='Rare'||isChase(c)));
     dropDownOptions($('chaseCard'),[['','Choose a chase Item'],...eligibleChase.map(c=>[c.id,c.title])],$('chaseCard').value||state.packPlan?.chaseId||'');
     const rows=cardPlanRows(), valid=planValid(rows,ready);
     $('exportPackPlan').disabled=$('queuePacks').disabled=!valid;
@@ -617,12 +623,12 @@
     }
     const eligible=promoCards();
     const base=eligible.filter(c=>!isChase(c)&&!(chaseCount&&c.id===chaseId));
-    const byRole=['Character','Critic','Item'].map(family=>base.filter(c=>c.family===family));
+    const byRole=['Character','Critic','Item'].map(family=>base.filter(c=>family==='Item'?game.isItem(c):c.family===family));
     if(!byRole[0].length||!byRole[1].length||(!byRole[2].length&&chaseCount!==packCount)){
       renderPool('Add at least one ready Character, Critic and regular Item before building this run.');
       return;
     }
-    if (chaseCount&&!eligible.some(c=>c.id===chaseId&&c.family==='Item'&&(c.rarity==='Rare'||isChase(c)))) {
+    if (chaseCount&&!eligible.some(c=>c.id===chaseId&&game.isItem(c)&&(c.rarity==='Rare'||isChase(c)))) {
       renderPool('Choose a ready Rare, Ultra Rare or Special Item for the chase slot.');
       return;
     }

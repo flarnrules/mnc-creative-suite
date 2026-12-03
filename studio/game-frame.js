@@ -14,8 +14,8 @@
 
   function palette(c) {
     const finish=surfaces[c.surface]||surfaces.ink;
-    const type=game.visualFor(c,state.typeOverrides);
-    const roleColor=c.family==='Critic'?'#8f788d':c.family==='Item'?'#a6835d':'#81875f';
+    const type=['Mega','Jupie Award'].includes(c.family)?null:game.visualFor(c,state.typeOverrides);
+    const roleColor=c.family==='Mega'?'#8273be':c.family==='Jupie Award'?'#d0a747':c.family==='Critic'?'#8f788d':c.family==='Item'?'#a6835d':'#81875f';
     const accent=c.useTypeColor!==false?type?.color||roleColor:front.hex(c.accent)?c.accent:roleColor;
     const sourceBase=front.hex(c.mainColor)?c.mainColor:finish.base;
     const base=front.tone(sourceBase,c.backgroundLightness);
@@ -328,7 +328,7 @@
       ctx.clip(outline,'evenodd');
       ctx.fillStyle=tint(paper.base,accent,.21);
       ctx.fillRect(rect.x,rect.y,rect.w,rect.h);
-      if(image)fitImage(ctx,image,rect,c.fit||'cover',Number(c.zoom)||1,Number(c.panX)||0,Number(c.panY)||0);
+      if(image)fitCardArtwork(ctx,image,rect,c);
       ctx.restore();
 
       const border=full?'none':c.artBorder||'solid';

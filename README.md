@@ -1,6 +1,16 @@
 # MNC Creative Suite for GitHub Pages
 
-The v0.9.27 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
+The v0.9.28 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
+
+### Mega cards and Jupie Awards
+
+In **Current Designs → Mega → New card**, choose one wide source image. A three-card horizontal assembly uses a 2250 × 1050 px trim master and creates separate Left, Center, and Right cards. In Card Designer, toggle **Single card / Assembly** and click a piece to edit it. The shared crop, perimeter, source film and episode update the Mega group; titles, powers, designs and numbers remain individual. Use **Mega assembly → Queue all pieces** to place the cards in trim order. Ordinary cards can also use **Appearance → Joined artwork** for a strip or grid.
+
+A complete Mega plays as one character, discards all three pieces after the round (even on a win or draw), and loses only to named counters; a lost Mega counts as one defeat. Assign up to two counter combinations in its assembly controls. **Game & Set → Test an assembled Mega** lets you check a saved group.
+
+Choose **Current Designs → Jupie Award** to design a commemorative, single-use Item. Enter the winning film, award category, season and the card's own power. A Jupie is eligible when a Character from its winning movie is displayed in the round, or the corresponding Movie is out alongside your Critic, provided you have not already used your Item. The Movie is optional and recommended. Use **Game & Set → Test Jupie eligibility** to try both routes. The public browser edition uses manual film and award entry and suggestions from saved cards; the local release's workbook-derived presets are kept private.
+
+The new set groups start at zero planned slots, so existing 100-card LX26 plans and saved ordinary card types are preserved.
 
 In **Layout Designer**, choose **New design** or open a saved card. **Save design** can add a design to **Other designs** or assign it as a card type default or variant. **Current Designs → Shared footer → Character cards → Edit Character footer** lets you place and size Card number, Set Abbrev, Set Symbol, and Footer divider. **Save Character default** applies to new and linked Characters. **Use on saved Character cards** links existing Characters. **All card types** opens the project-wide layout.
 
@@ -18,7 +28,7 @@ In Foil Lab, choose **Foil pattern → Fractals → Kaleidoscope folds** and adj
 
 In **Print Sheets**, choose **Slit cut** or **With gaps** on each sheet. New sheets default to a centered 10 × 7 inch slit-cut block of eight true-size cards with cut marks in the front margins. Old saved sheets keep their gaps. **Show cut grid (preview only)** never prints grid lines on cards. Always print at Actual size (100%) and test duplex registration.
 
-In **Layout Designer → Outer border → Properties → Joined-card border**, choose a strip or grid and the position of the current card. Border styling continues across the assembly, with no border at joined edges and square internal corners. Companion cards must use matching border settings; their content and artwork are edited individually. The position is saved per card, not as a type default.
+In **Layout Designer → Outer border → Properties → Joined-card border**, choose a strip or grid and the position of the current card. Border styling continues across the assembly, with no border at joined edges and square internal corners. For older positional-only borders, companion cards must use matching border settings and artwork is edited individually. Use the new Card Designer joined-artwork group for linked editing. The position is saved per card, not as a type default.
 
 ### Fractal Lab: modes, studies and repeating artwork
 
@@ -55,13 +65,13 @@ Use the same direct local release ZIP for both editions. Put the ZIP in the loca
 From this web checkout, pass the tested ZIP to the release script.
 
 ```bash
-mnc_release="$HOME/repos/frogs/collections/47-mnc-tcg/updates/MNC_Creative_Suite_v0_9_27_Release.zip"
+mnc_release="$HOME/repos/frogs/collections/47-mnc-tcg/updates/MNC_Creative_Suite_v0_9_28_Release.zip"
 python3 tools/stage_web_release.py "$mnc_release"
 python3 tools/stage_web_release.py "$mnc_release" --check
 git diff --stat
 ```
 
-The script stages the shared studio code in the working tree. The web edition uses its own browser storage and demo assets. Commit the resulting changes and merge them into the branch that GitHub Pages publishes. Review the shared file list in the script when adding a new studio module.
+The script stages the shared studio code in the working tree. The web edition uses its own browser storage, demo assets and a private-data-free film/award index. Commit the resulting changes and merge them into the branch that GitHub Pages publishes. Review the shared file list in the script when adding a new studio module.
 
 ## Link an existing Item
 

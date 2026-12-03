@@ -11,7 +11,7 @@ globalThis.MNC_ARTWORK = (() => {
   }
 
   function region(card,w,h) {
-    const scale=card.artworkProfile==='full'
+    const scale=!card.assemblyId&&card.artworkProfile==='full'
       ? (w===1650&&h===2250?1:w===825&&h===1125?.5:0)
       : 0;
     const trim=75*scale;

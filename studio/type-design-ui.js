@@ -16,8 +16,8 @@
     if(actual)return clone(actual);
     const family=info?.family||'Character',fields=game.roles[family]?game.newFields(family):{};
     const card={...fields,id:'TYPE-PREVIEW-'+id,title:(info?.name||'Type')+' preview',family,
-      template:family==='Movie'?'Standard':'Game Frame',characterCategory:info?.category||(id==='creature'?'Creature':'Hero'),
-      characterType:info?.type||'',roleSubtype:info?.subtype||'',artworkProfile:'standard',
+      template:family==='Movie'?'Standard':fields.template||'Game Frame',characterCategory:info?.category||(family==='Character'?(id==='creature'?'Creature':'Hero'):''),
+      characterType:info?.type||'',roleSubtype:info?.subtype||'',artworkProfile:fields.artworkProfile||'standard',
       sourceAssetId:matches[0]?.sourceAssetId||state.assets.find(asset=>asset.id===game.ashArt.id)?.id||state.assets[0]?.id||'',
       set:game.release,collectionCode:'LX26',collectorNumber:'',typeSymbolMode:'standard',collectionSymbolMode:'standard',
       ruleTitle:'Preview power',ruleText:'Card-specific powers appear here.',quote:'Your quote appears here.'};

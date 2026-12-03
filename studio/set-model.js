@@ -15,7 +15,9 @@ globalThis.MNC_SET_PLAN = (() => {
     {id:'meme',name:'Meme items',family:'Item',subtype:'Meme',target:7,glyph:'🗣',choices:['🗣','😂','💬']},
     {id:'weapon',name:'Weapon items',family:'Item',subtype:'Weapon',target:7,glyph:'🗡',choices:['🗡','💣','⚔']},
     {id:'shield',name:'Shield items',family:'Item',subtype:'Shield',target:7,glyph:'🛡',choices:['🛡','🪞']},
-    {id:'other',name:'Other items',family:'Item',subtype:'Other',target:4,glyph:'◆',choices:['◆','🏆','🪞']}
+    {id:'other',name:'Other items',family:'Item',subtype:'Other',target:4,glyph:'◆',choices:['◆','🏆','🪞']},
+    {id:'mega',name:'Mega cards',family:'Mega',target:0,glyph:'▥',choices:['▥','✶','⚡','🧩']},
+    {id:'jupie',name:'Jupie awards',family:'Jupie Award',target:0,glyph:'🏆',choices:['🏆','★','🏅']}
   ];
   const auxiliaries = [
     {id:'creature',name:'Creature category',glyph:'◉',choices:['◉','👁'],builtin:'creature'},
@@ -88,11 +90,13 @@ globalThis.MNC_SET_PLAN = (() => {
   }
 
   function totals(plan) {
-    const summary={planned:0,Character:0,Critic:0,Movie:0,Item:0,Creature:0};
+    const summary={planned:0,Character:0,Critic:0,Movie:0,Item:0,Creature:0,Mega:0,'Jupie Award':0};
     for(const group of plan.groups){
       const info=definition(group.id);
       summary.planned+=group.target;
       summary[info.family]+=group.target;
+      if(info.family==='Mega')summary.Character+=group.target;
+      if(info.family==='Jupie Award')summary.Item+=group.target;
       if(info.category==='Creature')summary.Creature+=group.target;
     }
     return summary;

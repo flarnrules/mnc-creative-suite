@@ -315,7 +315,7 @@ globalThis.MNC_CATALOG = (() => {
       const [artistFirst='',...artistParts]=record.artist.split(/\s+/);
       const workbookFields={
         ...metadata,sourceAssetId,
-        parentFamily:record.family==='Critic'?'Member':null,
+        parentFamily:game.parentFamily(record.family),
         set:collection.setName,setGlyph:collection.glyph,edition:collection.edition,
         releaseReady:record.catalogStatus==='Ready',
         artistFirst:sameCredit?view.artistFirst||artistFirst:artistFirst,
@@ -331,14 +331,15 @@ globalThis.MNC_CATALOG = (() => {
       }else if(record.artworkFilename&&!sameFilename&&!Object.hasOwn(catalogEdits,'sourceAssetId')){
         view.artworkChosen=false;
       }
-      if(view.family==='Critic')view.parentFamily='Member';
-      else view.parentFamily=null;
-      if(game.role(view)&&!game.isGameCard(view)&&(!current||current.family!==view.family))view.template='Game Frame';
+      view.parentFamily=game.parentFamily(view.family);
+      if(game.role(view)&&!game.isGameCard(view)&&(!current||current.family!==view.family))view.template=game.newFields(view.family).template;
       if(!game.role(view)&&['Game Frame','Game Full Art'].includes(view.template))view.template='Standard';
       if(record.family==='Item'&&normalize(record.title)==='golden jupie')view.conceptId='golden-jupie';
       byId.set(id,MNC_CARD_METADATA.migrate(view,collection));
     }
-    return {...project,cards:[...byId.values()],catalogCollections:prepared.collections};
+    const next={...project,cards:[...byId.values()],catalogCollections:prepared.collections};
+    if(globalThis.MNC_ASSEMBLY&&next.cardAssemblies?.length)MNC_ASSEMBLY.restore(next);
+    return next;
   }
 
   return {parse,plan,nextProject,assetFor,namedArtwork,filenameFor,schema};

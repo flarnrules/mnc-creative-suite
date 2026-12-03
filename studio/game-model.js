@@ -32,18 +32,23 @@ globalThis.MNC_GAME = (() => {
   const winsOver={hero:'villain',villain:'creature',creature:'hero'};
   const redshirtRule='Play up to two Redshirts. Solo, draw with a lone Redshirt. A pair draws against Hero, Sidekick or another pair. Only the lead uses its special rule. A defeated pair counts as two losses.';
   const defeatLimit=3;
+  const megaRule='Reveal all three matching Mega parts as one character. Discard all three after the round, whatever the result. Only named counters defeat it.';
+  const jupieRule='Single-use Item. Play only if a displayed Character is from the winning film, or you have that Movie card out alongside your Critic.';
+  const mega={id:'mega',name:'Mega (assembled)',category:'mega',mega:true};
   const pair={id:'redshirt-pair',name:'Redshirt pair',category:'redshirt',pair:true};
   const linked={id:'sidekick-ready',name:'Sidekick (partner revealed)',category:'sidekick',linked:true};
   const profiles=[
     ...categories.filter(type=>core.includes(type.id)).map(type=>({...type,category:type.id})),
     ...creatures.map(type=>({...type,category:'creature',variant:type.id})),
     {...categories[3],name:'Lone Redshirt',category:'redshirt'},pair,
-    {...categories[4],category:'sidekick'},linked
+    {...categories[4],category:'sidekick'},linked,mega
   ];
   const roles = {
     Character: {action:'Played in a round', timing:['On reveal','After matchup','End of round']},
     Critic: {action:'Player identity · passive buff', timing:['Passive']},
-    Item: {action:'Single-use consumable', timing:['After matchup','Before final scoring']}
+    Item: {action:'Single-use consumable', timing:['After matchup','Before final scoring']},
+    Mega: {action:'Three matching parts · play as one character · discard after the round', timing:['On reveal','After matchup','End of round']},
+    'Jupie Award': {action:'Commemorative collectible · conditional single-use Item', timing:['After matchup','Before final scoring']}
   };
   const timingLabel=value=>value==='Before final scoring'?'Before match ends':value;
   const golden = {
@@ -59,6 +64,9 @@ globalThis.MNC_GAME = (() => {
     return Object.hasOwn(roles, card?.family) ? card.family : '';
   }
 
+  const parentFamily=family=>({'Critic':'Member','Mega':'Character','Jupie Award':'Item'})[family]||null;
+  const isItem=card=>['Item','Jupie Award'].includes(card?.family);
+  const isCharacter=card=>['Character','Mega'].includes(card?.family);
   const key=value=>String(value??'').trim().toLowerCase();
   const categoryFor=value=>categories.find(category=>category.id===key(value));
   const creatureFor=value=>creatures.find(creature=>creature.id===key(value));
@@ -93,9 +101,13 @@ globalThis.MNC_GAME = (() => {
     return titles.length===1?titles[0]:null;
   }
 
-  function playProfile(play,revealed) {
+  function playProfile(play,revealed=[],project=null) {
     if(typeof play==='string')return profiles.find(type=>type.id===key(play));
     const cards=Array.isArray(play)?play:[play];
+    if(cards.length===3&&project&&globalThis.MNC_ASSEMBLY){
+      const group=MNC_ASSEMBLY.isMegaPlay(project,cards);
+      return group?{...mega,group}:null;
+    }
     if(cards.some(card=>card?.family!=='Character'))return null;
     if(cards.length===2){
       return cards.every(card=>key(card.characterCategory)==='redshirt') &&
@@ -122,9 +134,76 @@ globalThis.MNC_GAME = (() => {
     return -1;
   }
 
-  function compare(first,second,{firstRevealed=[],secondRevealed=[]}={}) {
-    const a=playProfile(first,firstRevealed),b=playProfile(second,secondRevealed);
+  const filmKey=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+  const filmTitle=card=>String(card?.film||(card?.family==='Movie'?card.title:'')||'').trim();
+  const episodeKey=value=>{
+    const raw=String(value??'').trim().replace(/^ep(?:isode)?[. ]*/i,'');
+    return /^\d+$/.test(raw)?String(Number(raw)):'';
+  };
+
+  // Film names are exact after harmless punctuation/case normalization.
+  // An episode can identify a Character whose Film field has not been filled.
+  function sameFilm(a,b){
+    const left=filmKey(filmTitle(a)),right=filmKey(filmTitle(b));
+    if(left&&right)return left===right;
+    const x=episodeKey(a?.episode),y=episodeKey(b?.episode);
+    return !!x&&x===y;
+  }
+
+  function jupieEligibility(award,{displayedCharacters=[],critic=null,movie=null,itemUsed=false,project=null}={}){
+    if(award?.family!=='Jupie Award')return {eligible:false,via:'',reason:'Choose a Jupie Award card.'};
+    if(itemUsed)return {eligible:false,via:'',reason:'Your single Item use has already been spent.'};
+    if(!filmKey(filmTitle(award)))return {eligible:false,via:'',reason:'Set the award’s winning film first.'};
+    const displayed=Array.isArray(displayedCharacters)?displayedCharacters.filter(Boolean):[];
+    const legalCharacter=card=>{
+      if(card.family==='Character')return true;
+      if(card.family!=='Mega'||!project||!globalThis.MNC_ASSEMBLY)return false;
+      const group=MNC_ASSEMBLY.megaGroup(project,card);
+      return !!group&&group.memberIds.every(id=>displayed.some(part=>part.family==='Mega'&&part.id===id));
+    };
+    const character=displayed.find(card=>legalCharacter(card)&&sameFilm(award,card));
+    if(character)return {eligible:true,via:'character',reason:'Eligible: '+(character.title||'a displayed Character')+' is from '+filmTitle(award)+'.'};
+    if(critic?.family==='Critic'&&movie?.family==='Movie'&&sameFilm(award,movie)){
+      return {eligible:true,via:'movie',reason:'Eligible: the matching Movie is out alongside your Critic.'};
+    }
+    return {eligible:false,via:'',reason:'Display a Character from '+filmTitle(award)+' or reveal its Movie alongside your Critic.'};
+  }
+
+  function counterValid(counter,project){
+    if(!project||!counter?.cardIds?.length)return false;
+    const list=counter.cardIds.map(id=>project.cards.find(card=>card.id===id&&!card.catalogUnlisted));
+    if(list.some(card=>card?.family!=='Character')||new Set(counter.cardIds).size!==list.length)return false;
+    if(list.length===2)return list.every(card=>key(card.characterCategory)==='redshirt')&&!counter.itemId;
+    return list.length===1&&!!counter.itemId&&isItem(project.cards.find(card=>card.id===counter.itemId&&!card.catalogUnlisted));
+  }
+
+  function counterName(counter,project){
+    if(!counterValid(counter,project))return '';
+    return [...counter.cardIds,...(counter.itemId?[counter.itemId]:[])].map(id=>project.cards.find(card=>card.id===id)?.title||id).join(' + ');
+  }
+
+  function namedCounter(megaProfile,play,item,{project,critic,movie,itemUsed,displayedCharacters}){
+    if(!megaProfile.group||!Array.isArray(project?.cards)||typeof play==='string')return false;
+    const cards=(Array.isArray(play)?play:[play]).filter(Boolean);
+    return megaProfile.group.counters?.some(counter=>{
+      if(!counterValid(counter,project)||cards.length!==counter.cardIds.length||
+        !counter.cardIds.every(id=>cards.some(card=>card.id===id)))return false;
+      if(!counter.itemId)return true;
+      if(itemUsed||!isItem(item)||item.id!==counter.itemId)return false;
+      return item.family!=='Jupie Award'||jupieEligibility(item,{displayedCharacters,critic,movie,itemUsed,project}).eligible;
+    })||false;
+  }
+
+  function compare(first,second,{firstRevealed=[],secondRevealed=[],project=null,firstItem=null,secondItem=null,
+    firstCritic=null,secondCritic=null,firstMovie=null,secondMovie=null,firstItemUsed=false,secondItemUsed=false}={}) {
+    const a=playProfile(first,firstRevealed,project),b=playProfile(second,secondRevealed,project);
     if(!a||!b)return null;
+    if(a.mega||b.mega){
+      if(a.mega&&b.mega)return 0;
+      const displayedCharacters=[...(Array.isArray(first)?first:[first]),...(Array.isArray(second)?second:[second])].filter(card=>card&&typeof card==='object');
+      if(a.mega)return namedCounter(a,second,secondItem,{project,critic:secondCritic,movie:secondMovie,itemUsed:secondItemUsed,displayedCharacters})?-1:1;
+      return namedCounter(b,first,firstItem,{project,critic:firstCritic,movie:firstMovie,itemUsed:firstItemUsed,displayedCharacters})?1:-1;
+    }
     if(a.category===b.category&&a.category!=='redshirt')return 0;
     const special=a.category==='redshirt'?redshirtAgainst(a,b):
       b.category==='redshirt'?-redshirtAgainst(b,a):
@@ -142,6 +221,21 @@ globalThis.MNC_GAME = (() => {
     else if(firstTotal>=defeatLimit)winner='second';
     else if(secondTotal>=defeatLimit)winner='first';
     return {firstLost,secondLost,firstTotal,secondTotal,winner};
+  }
+
+  // The discard cost is distinct from a defeat. Return values are intended
+  // for playtests/round trackers, not a change to the existing match engine.
+  function resolveRound(first,second,options={}){
+    const result=compare(first,second,options);
+    if(result===null)return null;
+    const a=playProfile(first,options.firstRevealed,options.project),b=playProfile(second,options.secondRevealed,options.project);
+    const cards=play=>typeof play==='string'?[]:(Array.isArray(play)?play:[play]);
+    const disposition=(play,profile,lost)=>{
+      const ids=cards(play).map(card=>card.id).filter(Boolean);
+      return {defeats:lost?(profile.pair?2:1):0,
+        discarded:profile.mega?ids:[],defeated:lost&&!profile.mega?ids:[],returned:!lost&&!profile.mega?ids:[]};
+    };
+    return {result,first:disposition(first,a,result===-1),second:disposition(second,b,result===1)};
   }
 
   function matchupHeading(category) {
@@ -168,6 +262,18 @@ globalThis.MNC_GAME = (() => {
 
   function categoryRule(card, cards=[],project) {
     let text='';
+    if(card?.family==='Mega'){
+      const placement=globalThis.MNC_ASSEMBLY?.placement(card);
+      const assembly=project&&globalThis.MNC_ASSEMBLY?.groupFor(project,card);
+      const named=assembly?.counters?.map(counter=>counterName(counter,project)).filter(Boolean)||[];
+      const name=assembly?.name;
+      if(placement&&placement.col!==1)text=(name?name+' · ':'')+'Reveal all 3 matching parts as one character. Discard all after the round. See center for counters.';
+      else text=(name?name+' · ':'')+megaRule+(named.length?' Counters: '+named.join('; ')+'.':'');
+    }
+    if(card?.family==='Jupie Award'){
+      const film=filmTitle(card);
+      text=film?'Single-use Item. Play only if a displayed Character is from '+film+', or its Movie card is out alongside your Critic.':jupieRule;
+    }
     if(card?.family==='Character'&&key(card.characterCategory)==='redshirt')text=redshirtRule;
     if(card?.family==='Character'&&key(card.characterCategory)==='sidekick'){
       const partner=partnerFor(card,cards)?.title||partnerRef(card);
@@ -188,22 +294,23 @@ globalThis.MNC_GAME = (() => {
 
   function newFields(family = 'Character') {
     return {
-      family, template:'Game Frame', gameType:'', characterCategory:'', characterType:'', characterSubtype:'', quote:'',
+      family, parentFamily:parentFamily(family), template:family==='Mega'?'Game Full Art':'Game Frame', gameType:'', characterCategory:'', characterType:'', characterSubtype:'', quote:'',
       useTypeColor:true, timing:roles[family].timing[0], ruleTitle:'', ruleText:'',
       episode:'', picker:'', film:'', artistFirst:'', artistLast:'', collectorNumber:'',
-      setGlyph:'🍸', setGlyphAsset:'', edition:'01', set:release,artworkProfile:'standard',
+      setGlyph:'🍸', setGlyphAsset:'', edition:'01', set:release,artworkProfile:family==='Mega'?'full':'standard',
       typeSymbolMode:'standard',collectionSymbolMode:'standard',
-      artShape:'marquee', artRadius:31, artBorder:'solid', nameplate:'solid',
+      artShape:family==='Mega'?'square':'marquee', artRadius:31, artBorder:family==='Mega'?'none':'solid', nameplate:family==='Mega'?'none':'solid',
       frameStyle:'double', frameWidth:13, frameRadius:27, artHeight:52,
       artInset:6, surface:'ink', frameColor:'#b8a788',
-      showIcons:true,showMatchupNames:true,roleSubtype:'',releaseReady:false
+      showIcons:true,showMatchupNames:true,roleSubtype:'',releaseReady:false,
+      ...(family==='Jupie Award'?{jupieSeason:''}:{})
     };
   }
 
   function changeRole(card, family) {
     const defaults = newFields(family);
     card.family = family;
-    card.parentFamily = family==='Critic' ? 'Member' : null;
+    card.parentFamily = parentFamily(family);
     if (!roles[family].timing.includes(card.timing)) card.timing = defaults.timing;
   }
 
@@ -214,7 +321,7 @@ globalThis.MNC_GAME = (() => {
     return !!role(card) && ['Game Frame','Game Full Art'].includes(card.template);
   }
 
-  function readyIssues(card, cards) {
+  function readyIssues(card, cards,project=null) {
     const issues = [];
     if (!role(card)) issues.push('Choose a role');
     if (!card.title?.trim()) issues.push('Add a title');
@@ -225,10 +332,21 @@ globalThis.MNC_GAME = (() => {
       if(category?.id==='creature'&&!card.characterType?.trim())issues.push('Choose a Creature type');
       if(category?.id==='sidekick'&&(!partnerRef(card)||[card.id,card.catalogId,card.title].some(value=>key(value)===key(partnerRef(card)))))issues.push('Choose a different Character as the Sidekick’s partner');
     }
+    if(card.family==='Mega'){
+      const group=project&&globalThis.MNC_ASSEMBLY?.megaGroup(project,card);
+      if(!group)issues.push('Link all three Mega parts');
+      else if(!group.counters?.some(counter=>counterValid(counter,project)))issues.push('Choose at least one named Mega counter');
+      if(!filmTitle(card))issues.push('Add the Mega’s source film');
+    }
+    if(card.family==='Jupie Award'){
+      if(!filmTitle(card))issues.push('Add the award’s winning film');
+      if(!String(card.roleSubtype||card.subtype||'').trim())issues.push('Name the Jupie award category');
+    }
     if(card.ruleText?.trim()&&!card.timing)issues.push('Set the rule timing');
     const rule = normalizeRule(card.ruleText);
-    if (!rule) issues.push('Write the card’s unique rule');
-    if (rule&&cards.some(other => other.id!==card.id && isGameCard(other) && normalizeRule(other.ruleText)===rule)) issues.push('Rule text is shared with another card');
+    if (!rule&&card.family!=='Mega') issues.push('Write the card’s unique rule');
+    if (rule&&cards.some(other => other.id!==card.id && isGameCard(other) && normalizeRule(other.ruleText)===rule &&
+      !(card.family==='Mega'&&other.family==='Mega'&&card.assemblyId&&other.assemblyId===card.assemblyId))) issues.push('Rule text is shared with another card');
     if (!card.collectorNumber?.trim()) issues.push('Assign a card number');
     else if (cards.some(other => other.id!==card.id && isGameCard(other) && (card.collectionId?other.collectionId===card.collectionId:other.set===card.set) &&
       cardNumberKey(other.collectorNumber)===cardNumberKey(card.collectorNumber))) issues.push('Card number is shared within this set');
@@ -246,5 +364,6 @@ globalThis.MNC_GAME = (() => {
 
   return {categories,creatures,core,profiles,roles,timingLabel,defeatLimit,countDefeats,golden,release,redshirtRule,ashArt,ashman,typeChart,visualFor,paletteEntry,
     categoryFor,creatureFor,categoryRule,migrateCharacter,role,matchups,matchupHeading,compare,partnerFor,partnerRef,
-    newFields,changeRole,isGameCard,readyIssues,villainSubtypeOptions};
+    newFields,changeRole,isGameCard,readyIssues,villainSubtypeOptions,parentFamily,isItem,isCharacter,
+    megaRule,jupieRule,playProfile,resolveRound,jupieEligibility,sameFilm,filmTitle,counterValid,counterName};
 })();

@@ -86,7 +86,7 @@
      const outline=standardArtPath(c,rect);
      ctx.fillStyle=accent;ctx.fill(outline,'evenodd');
      const im=MNC_ARTWORK.image(c,await imgLoad(assetURI(artById(c.sourceAssetId))));
-     if(im){ctx.save();ctx.clip(outline,'evenodd');fitImage(ctx,im,rect,c.fit||'cover',Number(c.zoom)||1,Number(c.panX)||0,Number(c.panY)||0);ctx.restore();}
+     if(im){ctx.save();ctx.clip(outline,'evenodd');fitCardArtwork(ctx,im,rect,c);ctx.restore();}
      if(border==='none')return;
      ctx.strokeStyle=ink;ctx.lineWidth=border==='double'?7:5;
      ctx.setLineDash(border==='dashed'?[20,12]:[]);ctx.stroke(outline);
