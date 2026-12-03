@@ -153,7 +153,7 @@ globalThis.MNC_LAYOUT = (() => {
     }
     function underBorder(items){
       const backing=items.find(l=>l.id==='footerBacking'),border=items.find(l=>l.id==='border');
-      if(!backing||!border)return items;
+      if(!backing||backing.empty||backing.hidden||!border)return items;
       const result=items.filter(l=>l!==backing);
       // Keep the backing above artwork and below the perimeter, even on legacy layouts.
       const lastArt=Math.max(...result.map((l,i)=>['art','cutout','shade','footerPanel'].includes(l.id)?i:-1));

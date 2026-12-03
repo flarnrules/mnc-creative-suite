@@ -543,7 +543,7 @@ globalThis.MNC_FRONT = (() => {
   }
   function addRarity(scene,ctx,c,layout,ink){
     const t=footerTreatment(layout.footerTreatment),kind=rarityKind(c.rarity),right=t.rarityPosition==='right'||t.rarityPosition==='auto'&&layout.footerPosition==='center';
-    const width=t.raritySize*2.65,base={x:right?708-width:(CW-width)/2,y:1005-t.raritySize,w:width,h:t.raritySize};
+    const width=t.raritySize*2.65,base={x:right?708-width:(CW-width)/2,y:1020-t.raritySize,w:width,h:t.raritySize};
     scene.add('footerRarity',base,(paint,rect)=>{
       const color=t.rarityColor||footerInk(ctx,rect,ink).ink;
       MNC_LAYOUT.transform(paint,base,rect);
