@@ -68,6 +68,7 @@ globalThis.MNC_LAYOUT = (() => {
   }
 
   function geometry(card,id,base) {
+    if(id==='border'&&MNC_OUTER_BORDER.joinPlacement(card))return {...base};
     const edit=get(card,id)||{};
     return Object.fromEntries(geometryKeys.map(key=>[key,edit[key]??base[key]]));
   }

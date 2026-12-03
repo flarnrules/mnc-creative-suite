@@ -9,9 +9,57 @@ globalThis.MNC_OUTER_BORDER=(()=>{
   const defaults={style:'classic',width:48,inset:0,shape:'match',opacity:1};
   const startingBand={...defaults,style:'band',width:24};
   const maskDefaults={channel:'alpha',mapping:'stretch',scale:1,x:0,y:0};
+  const joinLayouts=[['single','Single card'],['horizontal','Horizontal strip'],['vertical','Vertical strip'],['small','2 × 2 grid'],['big','3 × 3 grid']];
   const converted=new Map();
   const number=(value,fallback,min,max)=>Number.isFinite(value)?clamp(value,min,max):fallback;
   const choice=(value,list,fallback)=>list.some(([id])=>id===value)?value:fallback;
+
+  // Each card paints its own crop of the same virtual assembly perimeter.
+  // The selection belongs to the card, not to a reusable layout/type preset.
+  function joinGrid(arrangement,pieces=3){
+    const short=pieces===2;
+    const [rowNames,colNames]=({
+      horizontal:[[''],short?['Left','Right']:['Left','Middle','Right']],
+      vertical:[short?['Top','Bottom']:['Top','Middle','Bottom'],['']],
+      small:[['Top','Bottom'],['left','right']],
+      big:[['Top','Middle','Bottom'],['left','middle','right']]
+    })[arrangement]||[['Single card'],['']];
+    const rows=rowNames.length,cols=colNames.length;
+    const tiles=rowNames.flatMap((row,r)=>colNames.map((col,c)=>{
+      const label=[row,col].filter(Boolean).join(' ');
+      return {id:label.toLowerCase().replace(/ /g,'-'),label,row:r,col:c,
+        edges:{top:r===0,right:c===cols-1,bottom:r===rows-1,left:c===0}};
+    }));
+    return {rows,cols,tiles};
+  }
+
+  function normalizeJoin(value){
+    if(!value||!joinLayouts.some(([id])=>id!=='single'&&id===value.arrangement))return undefined;
+    const {arrangement}=value;
+    const pieces=arrangement==='horizontal'||arrangement==='vertical'?(value.pieces===2?2:3):undefined;
+    const grid=joinGrid(arrangement,pieces);
+    if(!grid.tiles.some(tile=>tile.id===value.position))return undefined;
+    return {arrangement,...(pieces?{pieces}:{}),position:value.position};
+  }
+
+  function setJoin(card,value){
+    const spec=normalizeJoin(value);
+    if(spec)card.joinedBorder=spec;
+    else delete card.joinedBorder;
+  }
+
+  function joinPlacement(card){
+    const spec=normalizeJoin(card?.joinedBorder);
+    if(!spec)return null;
+    const grid=joinGrid(spec.arrangement,spec.pieces),tile=grid.tiles.find(tile=>tile.id===spec.position);
+    return {...spec,rows:grid.rows,cols:grid.cols,...tile};
+  }
+
+  function assemblyRect(card,rect){
+    const join=joinPlacement(card);
+    if(!join)return rect;
+    return {x:rect.x-join.col*CW,y:rect.y-join.row*CH,w:rect.w+(join.cols-1)*CW,h:rect.h+(join.rows-1)*CH};
+  }
 
   function normalize(value){
     if(!value||typeof value!=='object')return undefined;
@@ -97,7 +145,7 @@ globalThis.MNC_OUTER_BORDER=(()=>{
     }
     if(game.isGameCard(card))return {x:21,y:21,w:708,h:1008};
     if(card.template==='Standard')return {x:14,y:14,w:722,h:1022};
-    if(['Archive','Minimal'].includes(card.template))return imgBox(card);
+    if(['Archive','Minimal'].includes(card.template)&&!joinPlacement(card))return imgBox(card);
     return {x:9,y:9,w:CW-18,h:CH-18};
   }
 
@@ -115,6 +163,15 @@ globalThis.MNC_OUTER_BORDER=(()=>{
     if(spec.style==='classic')return 16;
     const scale=Math.max(layer.rect.w/layer.base.w,layer.rect.h/layer.base.h);
     return spec.width*scale+5;
+  }
+
+  function hitEdge(card,layer,point){
+    const {x,y,w,h}=layer.rect;
+    const join=joinPlacement(card);
+    const distances={top:Math.abs(point.y-y),right:Math.abs(point.x-x-w),
+      bottom:Math.abs(point.y-y-h),left:Math.abs(point.x-x)};
+    return Object.entries(distances).some(([edge,value])=>
+      (!join||join.edges[edge])&&value<=hitWidth(card,layer));
   }
 
   function shapePath(rect,shape,radius){
@@ -151,21 +208,22 @@ globalThis.MNC_OUTER_BORDER=(()=>{
       if(mask)return;
       const trim=window.MNC_gamePalette?.(card)?.line||ink;
       if(style==='double'||style==='film'){
-        outline(ctx,{x:31+width/4,y:31+width/4,w:688-width/2,h:988-width/2},'rounded',Math.max(0,radius-8),trim,1.5);
+        outline(ctx,assemblyRect(card,{x:31+width/4,y:31+width/4,w:688-width/2,h:988-width/2}),'rounded',Math.max(0,radius-8),trim,1.5);
       }
       if(style==='film'){
         ctx.fillStyle=trim;
-        for(let y=64;y<=996;y+=25){
-          ctx.fillRect(18,y,6,12);
-          ctx.fillRect(726,y,6,12);
+        const full=assemblyRect(card,{x:0,y:0,w:CW,h:CH});
+        for(let y=full.y+64;y<=full.y+full.h-54;y+=25){
+          ctx.fillRect(full.x+18,y,6,12);
+          ctx.fillRect(full.x+full.w-24,y,6,12);
         }
       }
     }else if(card.template==='Standard'){
       outline(ctx,rect,'rounded',27,ink,width);
-      if(!mask)outline(ctx,{x:28,y:28,w:694,h:994},'rounded',20,'rgba(255,255,255,.17)',2);
+      if(!mask)outline(ctx,assemblyRect(card,{x:28,y:28,w:694,h:994}),'rounded',20,'rgba(255,255,255,.17)',2);
     }else{
       outline(ctx,rect,'square',0,ink,width);
-      if(!mask&&width===14)outline(ctx,{x:18,y:18,w:CW-36,h:CH-36},'square',0,'rgba(255,255,255,.18)',2);
+      if(!mask&&width===14)outline(ctx,assemblyRect(card,{x:18,y:18,w:CW-36,h:CH-36}),'square',0,'rgba(255,255,255,.18)',2);
     }
   }
 
@@ -248,7 +306,7 @@ globalThis.MNC_OUTER_BORDER=(()=>{
   }
 
   function paint(ctx,card,image,mask=false){
-    const spec=settings(card), rect=box(card), layers=MNC_LAYOUT.get(card,'border');
+    const spec=settings(card), rect=assemblyRect(card,box(card)), layers=MNC_LAYOUT.get(card,'border');
     const draw=target=>{
       const base=mask?'#ffffff':layers?.gradient
         ? MNC_FRONT_EFFECTS.paintGradient(target,rect,layers.gradient)
@@ -293,5 +351,6 @@ globalThis.MNC_OUTER_BORDER=(()=>{
   }
 
   return {styles,classicStyles,contours,channels,mappings,maskDefaults,normalize,normalizeMask,settings,setFrame,applyStartingBand,
-    normalizeStandard,standard,applyStandard,maskSettings,visible,color,hitWidth,loadMask,addLayer,drawMask};
+    joinLayouts,joinGrid,normalizeJoin,setJoin,joinPlacement,assemblyRect,
+    normalizeStandard,standard,applyStandard,maskSettings,visible,color,hitWidth,hitEdge,loadMask,addLayer,drawMask};
 })();

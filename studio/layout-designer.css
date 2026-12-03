@@ -353,3 +353,26 @@ main:has(#layoutDesigner.active) {
   .ld-handle[data-handle="w"] {left: -8px;}
   .ld-handle[data-handle="e"] {right: -8px;}
 }
+
+/* A positional border belongs to the whole assembly, not a free-moving layer. */
+.ld-selection[data-joined="true"] {outline:none;box-shadow:none;border:0 solid #f1cb78;}
+.ld-selection[data-joined="true"] .ld-handle {display:none;}
+.ld-selection[data-joined="true"][data-edges~="top"] {border-top-width:1px;}
+.ld-selection[data-joined="true"][data-edges~="right"] {border-right-width:1px;}
+.ld-selection[data-joined="true"][data-edges~="bottom"] {border-bottom-width:1px;}
+.ld-selection[data-joined="true"][data-edges~="left"] {border-left-width:1px;}
+.ld-join-grid {display:grid;grid-template-columns:repeat(var(--join-cols,1),minmax(0,1fr));gap:5px;margin:8px 0;}
+.ld-join-position {min-width:0;min-height:54px;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-content:center;gap:5px;padding:6px 3px;white-space:normal;}
+.ld-join-position[aria-pressed="true"] {border-color:#e6c88c;color:#ffe5aa;background:#494237;}
+.ld-join-tile {display:block;width:28px;height:39.2px;background:#47615e;border:1px dashed #a3b3a9;}
+.ld-join-tile[data-edges~="top"] {border-top:4px solid #e5c985;}
+.ld-join-tile[data-edges~="right"] {border-right:4px solid #e5c985;}
+.ld-join-tile[data-edges~="bottom"] {border-bottom:4px solid #e5c985;}
+.ld-join-tile[data-edges~="left"] {border-left:4px solid #e5c985;}
+.ld-join-tile[data-edges~="top"][data-edges~="left"] {border-top-left-radius:6px;}
+.ld-join-tile[data-edges~="top"][data-edges~="right"] {border-top-right-radius:6px;}
+.ld-join-tile[data-edges~="bottom"][data-edges~="left"] {border-bottom-left-radius:6px;}
+.ld-join-tile[data-edges~="bottom"][data-edges~="right"] {border-bottom-right-radius:6px;}
+.ld-join-label {display:block;min-width:0;max-width:100%;font-size:11px;line-height:1.15;text-align:center;white-space:normal;overflow-wrap:anywhere;}
+.ld-artboard:has(.ld-selection[data-layer="border"][data-joined="true"]:not([hidden])) canvas {cursor:default;}
+.ld-artboard.ld-joined-card canvas {border-radius:0;}

@@ -20,17 +20,44 @@
   function composeProof(ctx,sheet,number,back,images) {
     ctx.fillStyle='#fff';ctx.fillRect(0,0,SHEET_W,SHEET_H);
     ctx.fillStyle=back?'#8f4231':'#1f4f75';
-    ctx.font='9px Arial';ctx.fillText(sheetHeading(number,back,sheet.finish),27,24);
+    ctx.font='9px Arial';ctx.fillText(sheetHeading(number,back,sheet.finish,sheet),27,24);
     ctx.font='8px Arial';ctx.fillText(sheetFootnote(back),27,SHEET_H-19);
     for(const [index,image] of images.entries()){
       if(!image)continue;
-      const r=sheetSlot(index,back);
-      if(r.bleed)ctx.drawImage(image,r.x-r.bleed,r.top-r.bleed,r.w+2*r.bleed,r.h+2*r.bleed);
-      ctx.drawImage(image,r.x,r.top,r.w,r.h);
-      ctx.lineWidth=.32;ctx.strokeStyle='#303d4c';
-      for(const [x0,y0,x1,y1] of trimTicks(r)){
-        ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();
+      if(printCutMode(sheet)==='slit'){
+        const placement=slitPlacement(index,back);
+        const {clip,image:r}=placement;
+        ctx.save();
+        ctx.beginPath();ctx.rect(clip.x,clip.top,clip.w,clip.h);ctx.clip();
+        ctx.drawImage(paddedPrintCanvas(image),r.x,r.top,r.w,r.h);
+        ctx.restore();
+      }else{
+        const r=sheetSlot(index,back,state,sheet);
+        if(r.bleed)ctx.drawImage(image,r.x-r.bleed,r.top-r.bleed,r.w+2*r.bleed,r.h+2*r.bleed);
+        ctx.drawImage(image,r.x,r.top,r.w,r.h);
       }
+    }
+    ctx.lineWidth=.5;ctx.strokeStyle='#303d4c';
+    ctx.beginPath();
+    for(const [x0,y0,x1,y1] of sheetCutTicks(sheet,back,images)) {
+      ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);
+    }
+    ctx.stroke();
+    // Editing aids only: PDF export never reads this preference.
+    if($('proofGuides').checked){
+      ctx.save();
+      ctx.setLineDash([4,4]);ctx.lineWidth=.8;
+      ctx.strokeStyle='#1b1e29b8';
+      for(let i=0;i<8;i++){
+        const r=sheetSlot(i,back,state,sheet);
+        ctx.strokeRect(r.x,r.top,r.w,r.h);
+      }
+      ctx.lineDashOffset=4;ctx.strokeStyle='#ffffffc9';
+      for(let i=0;i<8;i++){
+        const r=sheetSlot(i,back,state,sheet);
+        ctx.strokeRect(r.x,r.top,r.w,r.h);
+      }
+      ctx.restore();
     }
   }
 
@@ -39,6 +66,9 @@
     if(activeTab!=='production')return;
     const seq=++proofFrame,index=Number($('proofSheet').value);
     const sheet=state.sheets[index];
+    $('printCutNote').textContent=sheet?(printCutMode(sheet)==='slit'?
+      'Slit cut · 10 × 7 in block · zero gaps · cut marks in the front sheet margins only.':
+      'With gaps · 0.14 in across / 0.32 in between rows · individual card cut marks.'):'Add a sheet to preview its cut method.';
     const draft=backs.byId(state,draftBackId);
     const backProject=draft?{...state,backMode:'designed',activeBackDesignId:draft.id}:state;
     $('proofDraftNotice').hidden=!draft;
@@ -85,6 +115,7 @@
     renderProof();
   };
   $('proofSheet').onchange=()=>window.MNC_chooseProofSheet(Number($('proofSheet').value));
+  $('proofGuides').onchange=renderProof;
   for(const mode of buttonModes)$('proof'+mode).onclick=()=>{proofMode=mode;renderProof();};
   $('proofClearDraft').onclick=()=>window.MNC_showBackProof();
   $('backMode').addEventListener('change',()=>{draftBackId='';renderProof();});
