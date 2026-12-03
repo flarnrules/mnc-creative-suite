@@ -50,7 +50,8 @@
     }
     tools.hidden=!group;
     const linkHost=$('assemblyEditLinks');
-    if(linkHost&&linkHost.dataset.card!==card?.id){linkHost.dataset.card=card?.id||'';editLinks(linkHost,card,null,()=>{linkHost.dataset.card='';refreshStudio();});}
+    const linkSignature=JSON.stringify([card?.id,group?.id,group?.editLinks||[]]);
+    if(linkHost&&linkHost.dataset.signature!==linkSignature){linkHost.dataset.signature=linkSignature;editLinks(linkHost,card,null,()=>refreshStudio());}
     const assembly=!!group&&view==='assembly';
     $('cardPreview').hidden=!card||assembly;
     board.hidden=!assembly;
@@ -426,14 +427,15 @@
       ['Type icon',['typeIconGlyph','typeIconAsset']],
       ['Set symbol',['setGlyph','setGlyphAsset']]
     ];
-    if(layer){
-      const p='layoutDesign.layers.'+layer.id+'.', t='frontLayout.text.'+layer.id+'.';
-      for(const [label,keys] of [['X position',['x']],['Y position',['y']],['Width',['w']],['Height',['h']],['Visibility',['hidden']],['Fill / effects',['fill','effects']]])
+    if(layer&&!MNC_FRONT.isSharedFooterLayer(card,layer.id)&&layer.id!=='border'&&layer.id!=='background'){
+      const p='layoutDesign.layers.'+layer.id+'.', t='frontLayout.text.'+(layer.text?.key||layer.id)+'.';
+      for(const [label,keys] of [['X position',['x']],['Y position',['y']],['Width',['w']],['Height',['h']],['Visibility',['hidden']],['Fill',['fill']],['Outline',['outline']],['Shadow',['shadow']]])
         options.push([layer.label+' · '+label,keys.map(k=>p+k)]);
-      if(layer.text)for(const [label,keys] of [['Font',['font']],['Font size',['size']],['Text color',['color']],['Weight / alignment',['weight','align']]])
+      if(layer.text)for(const [label,keys] of [['Font',['font']],['Font size',['size']],['Text color',['color']],['Weight',['style']],['Alignment',['align']]])
         options.push([layer.label+' · '+label,keys.map(k=>t+k)]);
     }
     const details=element('details',undefined,'mega-edit-links');
+    details.open=!!layer;
     details.append(element('summary','Linked fields'+(layer?' · '+layer.label:'')));
     details.append(element('p','Link copies the selected piece’s settings to all parts. Unlink keeps their current values. Card numbers stay independent.','muted'));
     const links=new Set(group.editLinks||[]);

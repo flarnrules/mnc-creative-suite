@@ -120,7 +120,7 @@ function persist() {
   saveTimer=setTimeout(writeAutosave,250);
 }
 function editCardFields(card,fields) {
-  const assemblyBefore=MNC_ASSEMBLY.groupFor(state,card)?.kind==='mega'?deep(card):null;
+  const assemblyBefore=state.cards.includes(card)&&MNC_ASSEMBLY.groupFor(state,card)?.kind==='mega'?deep(card):null;
   if(card.family==='Jupie Award'&&Object.hasOwn(fields,'film')&&!Object.hasOwn(fields,'episode')&&card.film!==fields.film){
     const matches=(globalThis.MNC_FILM_INDEX||[]).filter(entry=>entry.film===fields.film);
     fields={...fields,episode:matches.length===1?matches[0].episode:''};

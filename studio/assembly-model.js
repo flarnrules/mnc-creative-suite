@@ -77,7 +77,7 @@ globalThis.MNC_ASSEMBLY=(()=>{
   }
   function propagate(project,card,before){
     const group=groupFor(project,card);
-    if(!group||group.kind!=='mega')return;
+    if(!group||group.kind!=='mega'||!project.cards.includes(card))return;
     for(const path of normalizeLinks(group.editLinks)){
       const value=readPath(card,path);
       if(JSON.stringify(value)===JSON.stringify(readPath(before,path)))continue;
