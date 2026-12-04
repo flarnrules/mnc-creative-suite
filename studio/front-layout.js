@@ -462,7 +462,7 @@ globalThis.MNC_FRONT = (() => {
 
   function characterDivider(card,creditAt){
     const layout=values(card);
-    if(!hasCharacterFooter(card,layout))return null;
+    if(!hasCharacterFooter(card,layout)&&!(hasAlignedFooter(card,layout)&&badgeActive(layout)))return null;
     const base={x:43,y:917,w:664,h:6};
     const rect=MNC_LAYOUT.geometry(card,'footerLine',base);
     const tops=badgeActive(layout)?[MNC_LAYOUT.geometry(card,'setBadge',badgeBase(layout)).y]:['footer','number','setIcon'].map(id=>MNC_LAYOUT.geometry(card,id,alignedBox(card,layout,id)).y);
@@ -539,7 +539,7 @@ globalThis.MNC_FRONT = (() => {
       ctx.beginPath();ctx.roundRect(rect.x,rect.y,rect.w,rect.h,Math.min(t.radius,rect.w/2,rect.h/2));
       if(t.background==='solid'){ctx.save();ctx.globalAlpha*=t.opacity;ctx.fillStyle=t.color;ctx.fill();ctx.restore();}
       if(t.strokeWidth){ctx.strokeStyle=t.stroke;ctx.lineWidth=t.strokeWidth;ctx.stroke();}
-    },{empty:t.background!=='solid'&&!t.strokeWidth,hit:'edge'});
+    },{adjustBox:true,empty:t.background!=='solid'&&!t.strokeWidth,hit:'edge'});
     return t.background!=='native';
   }
   function addRarity(scene,ctx,c,layout,ink){
@@ -550,7 +550,7 @@ globalThis.MNC_FRONT = (() => {
       MNC_LAYOUT.transform(paint,base,rect);
       const count=typeof kind==='number'?kind:1;
       drawRarity(paint,kind,base.x+base.w/2,base.y+base.h/2,t.raritySize,color);
-    },{empty:!kind||!t.rarityVisible||!t.raritySize,foilText:true});
+    },{adjustBox:true,empty:!kind||!t.rarityVisible||!t.raritySize,foilText:true});
   }
   const badgeActive=layout=>layout.footerTreatment?.badgeMode==='badge';
   function badgeBase(layout){
@@ -584,9 +584,9 @@ globalThis.MNC_FRONT = (() => {
         paint.beginPath();paint.moveTo(rect.x,my);paint.lineTo(rect.x+rect.w,my);
         paint.moveTo(mx,rect.y);paint.lineTo(mx,t.badgeSplitCode?rect.y+rect.h:my);paint.stroke();paint.restore();
       }
-    },{hit:'edge'});
+    },{hit:'edge',adjustBox:true});
     const kind=rarityKind(c.rarity);
-    scene.add('badgeRarity',boxes.badgeRarity,(paint,rect)=>drawRarity(paint,kind,rect.x+rect.w/2,rect.y+rect.h/2,Math.min(rect.w,rect.h),color(rect,ink,t.rarityColor)),{empty:!kind||!t.rarityVisible||!t.badgeRaritySize,foilText:true});
+    scene.add('badgeRarity',boxes.badgeRarity,(paint,rect)=>drawRarity(paint,kind,rect.x+rect.w/2,rect.y+rect.h/2,Math.min(rect.w,rect.h),color(rect,ink,t.rarityColor)),{adjustBox:true,empty:!kind||!t.rarityVisible||!t.badgeRaritySize,foilText:true});
     const mark=collectionMark(c);
     scene.add('badgeIcon',boxes.badgeIcon,async(paint,rect)=>{
       await MNC_SYMBOLS.drawBadge(paint,mark.symbol,rect.x+rect.w/2,rect.y+rect.h/2,Math.min(rect.w,rect.h),color(rect,glyphColor,mark.symbol.color),mark.id);
@@ -708,7 +708,7 @@ globalThis.MNC_FRONT = (() => {
   }
 
   function footerReserve(c) {
-    return !badgeActive(values(c))&&values(c).footerPosition==='center'?Math.max(44,style(c,'number',{size:36}).size+24):0;
+    return !(hasAlignedFooter(c)&&badgeActive(values(c)))&&values(c).footerPosition==='center'?Math.max(44,style(c,'number',{size:36}).size+24):0;
   }
 
   function numberBox(c) {
@@ -738,8 +738,8 @@ globalThis.MNC_FRONT = (() => {
   function episodeBadgeBox(c) {
     if (!MNC_CARD_METADATA.hasCassette(c)) return null;
     const size=effective(c).episodeBadgeSize??32, footer=offset(c,'footer');
-    return box(c,'episodeBadge',{x:(badgeActive(values(c))?attributionBox(c).x+attributionBox(c).w-size/2: c.template==='Standard'?320:331)-size/2+footer.x,
-      y:(badgeActive(values(c))?attributionBox(c).y-12:984)-size*13/36+footer.y-footerReserve(c),w:size,h:size*26/36});
+    return box(c,'episodeBadge',{x:((hasAlignedFooter(c)&&badgeActive(values(c)))?attributionBox(c).x+attributionBox(c).w-size/2: c.template==='Standard'?320:331)-size/2+footer.x,
+      y:((hasAlignedFooter(c)&&badgeActive(values(c)))?attributionBox(c).y-12:984)-size*13/36+footer.y-footerReserve(c),w:size,h:size*26/36});
   }
 
   function drawEpisodeBadge(ctx,c,color) {

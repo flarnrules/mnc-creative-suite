@@ -915,6 +915,7 @@
       col('Badge background','badgeFill','#141a22');input(badge,'Badge background opacity',t.badgeOpacity,(c,v)=>patch(c,'badgeOpacity',v),{type:'range',min:0,max:1,step:.01,live:true});
       col('Badge outline','badgeStroke','#f1ecde');action(badge,'Automatic outline color',()=>change(c=>patch(c,'badgeStroke',''),{sync:true}));num('Outline width','badgeStrokeWidth',0,12,.5);
       input(badge,'Internal dividers',t.badgeDividers,(c,v)=>patch(c,'badgeDividers',v),{type:'checkbox',refresh:true});input(badge,'Split set abbreviation',t.badgeSplitCode,(c,v)=>patch(c,'badgeSplitCode',v),{type:'checkbox',refresh:true});
+      action(badge,'Reset badge placements',()=>change(c=>{for(const id of ['setBadge','badgeRarity','badgeIcon','badgeCode','badgeNumber']){const e=model.get(c,id);if(e){for(const k of ['x','y','w','h'])delete e[k];model.cleanLayer(c,id);}}},{sync:true}));
       num('Rarity size','badgeRaritySize',0,100);num('Set icon size','badgeIconSize',0,100);num('Abbreviation size','badgeCodeSize',0,80);num('Card number size','badgeNumberSize',0,80);
     }
     const bg=fields('Footer background & border');
@@ -1026,6 +1027,15 @@
     if(mode==='mask'){
       if(border)borderMaskFields(card);
       else maskEditor.render(fields('Artwork cutout'));
+      return;
+    }
+    if(['setBadge','badgeRarity','badgeIcon','badgeCode','badgeNumber'].includes(layer.id)&&!front.usesSharedFooter(card)){
+      footerTreatmentFields(card);
+      geometryFields(layer);
+      const host=fields('Card footer');
+      action(host,'Use shared footer',()=>change(c=>front.setFooterMode(c,'shared'),{sync:true}));
+      if(card.family==='Character')action(host,'Use Character footer',()=>change(c=>front.setFooterMode(c,'character'),{sync:true}));
+      if(layer.id==='badgeNumber')input(host,'Card number',card.collectorNumber||'',(c,v)=>editCardFields(c,{collectorNumber:v.trim()}));
       return;
     }
     if(footerParts.includes(layer.id)&&!front.usesSharedFooter(card)){
@@ -1313,7 +1323,7 @@
     currentId=card.id;
     tab('layoutDesigner');
     if(footerMode)change(c=>front.setFooterMode(c,footerMode,{copyShared:true}),{sync:true});
-    editLayer('footer',{scroll:true});
+    editLayer(front.badgeActive(front.values(card))?'setBadge':'footer',{scroll:true});
   };
   window.MNC_editSharedFooter=(id='hero',layer='footer',reference,scope=front.footerMode(reference))=>{
     if(typeDraft&&window.MNC_closeLayoutTrace()===false)return;
