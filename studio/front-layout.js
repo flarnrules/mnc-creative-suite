@@ -52,7 +52,7 @@ globalThis.MNC_FRONT = (() => {
   const hex = value => typeof value==='string' && /^#[\da-f]{6}$/i.test(value);
   const channels = color=>color.slice(1).match(/../g).map(value=>parseInt(value,16));
   const emojiFont = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
-  const sharedFooterLayers=['footer','number','setIcon','footerRarity','footerBacking'];
+  const sharedFooterLayers=['footer','number','setIcon','footerRarity','footerBacking','setBadge','badgeRarity','badgeIcon','badgeCode','badgeNumber'];
   const characterFooterLayers=[...sharedFooterLayers,'footerLine'];
   const footerMode=card=>card?.collectionFooterMode==='character'&&card.family==='Character'?'character':
     card?.collectionFooterMode==='shared'?'shared':'custom';
@@ -65,7 +65,7 @@ globalThis.MNC_FRONT = (() => {
 
   function footerTreatment(v={}){
     v=v||{};const n=(k,d,max)=>Number.isFinite(v[k])?clampNumber(v[k],0,max):d;
-    return {background:['native','transparent','solid'].includes(v.background)?v.background:'native',color:hex(v.color)?v.color:'#141a22',opacity:n('opacity',1,1),stroke:hex(v.stroke)?v.stroke:'#b8a788',strokeWidth:n('strokeWidth',0,32),radius:n('radius',0,100),rarityVisible:v.rarityVisible!==false,raritySize:n('raritySize',24,100),rarityColor:hex(v.rarityColor)?v.rarityColor:'',rarityPosition:['center','right'].includes(v.rarityPosition)?v.rarityPosition:'auto'};
+    return {badgeMode:v.badgeMode==='legacy'?'legacy':'badge',badgeSize:Math.max(64,n('badgeSize',108,180)),badgePadding:n('badgePadding',5,24),badgeFill:hex(v.badgeFill)?v.badgeFill:'#141a22',badgeOpacity:n('badgeOpacity',0,1),badgeStroke:hex(v.badgeStroke)?v.badgeStroke:'',badgeStrokeWidth:n('badgeStrokeWidth',1.5,12),badgeRadius:n('badgeRadius',7,40),badgeDividers:v.badgeDividers!==false,badgeSplitCode:v.badgeSplitCode===true,badgeRaritySize:n('badgeRaritySize',34,100),badgeIconSize:n('badgeIconSize',36,100),badgeCodeSize:n('badgeCodeSize',24,80),badgeNumberSize:n('badgeNumberSize',28,80),background:['native','transparent','solid'].includes(v.background)?v.background:'native',color:hex(v.color)?v.color:'#141a22',opacity:n('opacity',1,1),stroke:hex(v.stroke)?v.stroke:'#b8a788',strokeWidth:n('strokeWidth',0,32),radius:n('radius',0,100),rarityVisible:v.rarityVisible!==false,raritySize:n('raritySize',24,100),rarityColor:hex(v.rarityColor)?v.rarityColor:'',rarityPosition:['center','right'].includes(v.rarityPosition)?v.rarityPosition:'auto'};
   }
   function sharedFooterSettings(value,mode='shared'){
     const corner=mode==='character'?characterCorner:cornerFooter;
@@ -77,7 +77,7 @@ globalThis.MNC_FRONT = (() => {
     const layers=MNC_LAYOUT.normalize({version:1,layers:Object.fromEntries(
       footerLayers(mode).map(id=>[id,value?.layers?.[id]])
     )}).layers;
-    for(const [id,layer] of Object.entries(layers))if(!['footerLine','footerRarity','footerBacking'].includes(id))delete layer.hidden;
+    for(const [id,layer] of Object.entries(layers))if(!['footerLine','footerRarity','footerBacking','setBadge','badgeRarity','badgeIcon','badgeCode','badgeNumber'].includes(id))delete layer.hidden;
     return {position:value?.position==='center'?'center':'right',codeSize:size('codeSize',corner.codeSize,7,144),
       numberSize:size('numberSize',corner.numberSize,7,144),markSize:size('markSize',corner.markSize,0,200),
       autoContrast:value?.autoContrast!==false,useForNewCards:value?.useForNewCards===true,text,layers,treatment:footerTreatment(value?.treatment)};
@@ -449,6 +449,7 @@ globalThis.MNC_FRONT = (() => {
   }
 
   function alignedBox(card,layout,id){
+    if(badgeActive(layout))return badgeBoxes(card,layout)[{footer:'badgeCode',number:'badgeNumber',setIcon:'badgeIcon'}[id]];
     if(!hasCharacterFooter(card,layout)||layout.footerPosition==='center')return alignedFooterBox(layout,id);
     const {codeSize,numberSize,markSize}=characterCorner;
     const code=layout.text?.edition?.size??codeSize,number=layout.text?.number?.size??numberSize;
@@ -464,7 +465,7 @@ globalThis.MNC_FRONT = (() => {
     if(!hasCharacterFooter(card,layout))return null;
     const base={x:43,y:917,w:664,h:6};
     const rect=MNC_LAYOUT.geometry(card,'footerLine',base);
-    const tops=['footer','number','setIcon'].map(id=>MNC_LAYOUT.geometry(card,id,alignedBox(card,layout,id)).y);
+    const tops=badgeActive(layout)?[MNC_LAYOUT.geometry(card,'setBadge',badgeBase(layout)).y]:['footer','number','setIcon'].map(id=>MNC_LAYOUT.geometry(card,id,alignedBox(card,layout,id)).y);
     const credit=MNC_LAYOUT.geometry(card,'artist',attributionBox(card,creditAt));
     const badge=episodeBadgeBox(card);
     const top=Math.min(...tops,credit.y,badge?MNC_LAYOUT.geometry(card,'episodeBadge',badge).y:CH);
@@ -524,9 +525,9 @@ globalThis.MNC_FRONT = (() => {
     else if(kind==='telescope'){
       ctx.beginPath();ctx.moveTo(-8,-3);ctx.lineTo(7,-10);ctx.lineTo(11,-4);ctx.lineTo(-5,3);ctx.closePath();ctx.stroke();
       ctx.beginPath();ctx.moveTo(-1,1);ctx.lineTo(-1,5);ctx.lineTo(-8,11);ctx.moveTo(-1,5);ctx.lineTo(6,11);ctx.moveTo(-1,5);ctx.lineTo(-1,11);ctx.stroke();
-    }else for(let j=0;j<kind;j++){
-      const center=(j-(kind-1)/2)*19;ctx.beginPath();
-      for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?4.3:10,px=center+Math.cos(a)*r,py=Math.sin(a)*r;i?ctx.lineTo(px,py):ctx.moveTo(px,py);}
+    }else for(const [cx,cy,scale] of (kind===1?[[0,0,1]]:kind===2?[[-5,-5,.57],[5,5,.57]]:[[0,-6,.56],[-6,5,.56],[6,5,.56]])){
+      ctx.beginPath();
+      for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=(i%2?4.3:10)*scale,px=cx+Math.cos(a)*r,py=cy+Math.sin(a)*r;i?ctx.lineTo(px,py):ctx.moveTo(px,py);}
       ctx.closePath();ctx.fill();
     }
     ctx.restore();
@@ -543,15 +544,71 @@ globalThis.MNC_FRONT = (() => {
   }
   function addRarity(scene,ctx,c,layout,ink){
     const t=footerTreatment(layout.footerTreatment),kind=rarityKind(c.rarity),right=t.rarityPosition==='right'||t.rarityPosition==='auto'&&layout.footerPosition==='center';
-    const width=t.raritySize*2.65,base={x:right?708-width:(CW-width)/2,y:1020-t.raritySize,w:width,h:t.raritySize};
+    const width=t.raritySize,base={x:right?708-width:(CW-width)/2,y:1020-t.raritySize,w:width,h:t.raritySize};
     scene.add('footerRarity',base,(paint,rect)=>{
       const color=t.rarityColor||footerInk(ctx,rect,ink).ink;
       MNC_LAYOUT.transform(paint,base,rect);
       const count=typeof kind==='number'?kind:1;
-      drawRarity(paint,kind,right?base.x+base.w-t.raritySize*(.5+(count-1)*.4):base.x+base.w/2,base.y+base.h/2,t.raritySize,color);
+      drawRarity(paint,kind,base.x+base.w/2,base.y+base.h/2,t.raritySize,color);
     },{empty:!kind||!t.rarityVisible||!t.raritySize,foilText:true});
   }
+  const badgeActive=layout=>layout.footerTreatment?.badgeMode==='badge';
+  function badgeBase(layout){
+    const size=footerTreatment(layout.footerTreatment).badgeSize;
+    return {x:708-size,y:1008-size,w:size,h:size};
+  }
+  function badgeBoxes(card,layout){
+    const t=footerTreatment(layout.footerTreatment),b=MNC_LAYOUT.geometry(card,'setBadge',badgeBase(layout));
+    const halfW=b.w/2,halfH=b.h/2,pad=Math.min(t.badgePadding,halfW*.2,halfH*.2);
+    const box=(cx,cy,size)=>{const s=Math.max(0,Math.min(size,halfW-2*pad,halfH-2*pad));return {x:cx-s/2,y:cy-s/2,w:s,h:s};};
+    const credit=MNC_LAYOUT.geometry(card,'artist',attributionBox(card));
+    const start=Math.min(b.x-8,credit.x+credit.w+10),end=b.x-10;
+    const numberW=Math.max(4,end-start);
+    return {setBadge:b,badgeRarity:box(b.x+halfW/2,b.y+halfH/2,t.badgeRaritySize),
+      badgeIcon:box(b.x+halfW*1.5,b.y+halfH/2,t.badgeIconSize),
+      badgeCode:{x:b.x+pad,y:b.y+halfH+pad,w:Math.max(4,b.w-2*pad),h:Math.max(4,halfH-2*pad)},
+      badgeNumber:{x:start,y:b.y+b.h/2-t.badgeNumberSize*.6,w:numberW,h:t.badgeNumberSize*1.2}};
+  }
+  function addSetBadge(scene,ctx,c,layout,parts,{ink,glyphColor}){
+    const t=footerTreatment(layout.footerTreatment),boxes=badgeBoxes(c,layout),base=badgeBase(layout);
+    const auto=usesSharedFooter(c)?footerSettingsFor(state,footerMode(c)).autoContrast:layout.independentFooter?.autoContrast!==false;
+    const color=(rect,fallback,override)=>override||(auto?footerInk(ctx,rect,fallback).ink:fallback);
+    scene.add('setBadge',base,(paint,rect)=>{
+      const stroke=t.badgeStroke||color(rect,ink);
+      paint.beginPath();paint.roundRect(rect.x,rect.y,rect.w,rect.h,Math.min(t.badgeRadius,rect.w/2,rect.h/2));
+      if(t.badgeOpacity){paint.save();paint.globalAlpha*=t.badgeOpacity;paint.fillStyle=t.badgeFill;paint.fill();paint.restore();}
+      if(t.badgeStrokeWidth){paint.strokeStyle=stroke;paint.lineWidth=t.badgeStrokeWidth;paint.stroke();}
+      if(t.badgeDividers){
+        paint.save();paint.strokeStyle=stroke;paint.lineWidth=Math.max(.8,t.badgeStrokeWidth*.75);
+        const mx=rect.x+rect.w/2,my=rect.y+rect.h/2;
+        paint.beginPath();paint.moveTo(rect.x,my);paint.lineTo(rect.x+rect.w,my);
+        paint.moveTo(mx,rect.y);paint.lineTo(mx,t.badgeSplitCode?rect.y+rect.h:my);paint.stroke();paint.restore();
+      }
+    },{hit:'edge'});
+    const kind=rarityKind(c.rarity);
+    scene.add('badgeRarity',boxes.badgeRarity,(paint,rect)=>drawRarity(paint,kind,rect.x+rect.w/2,rect.y+rect.h/2,Math.min(rect.w,rect.h),color(rect,ink,t.rarityColor)),{empty:!kind||!t.rarityVisible||!t.badgeRaritySize,foilText:true});
+    const mark=collectionMark(c);
+    scene.add('badgeIcon',boxes.badgeIcon,async(paint,rect)=>{
+      await MNC_SYMBOLS.drawBadge(paint,mark.symbol,rect.x+rect.w/2,rect.y+rect.h/2,Math.min(rect.w,rect.h),color(rect,glyphColor,mark.symbol.color),mark.id);
+    },{adjustBox:true,empty:!t.badgeIconSize||mark.symbol.source==='hidden'});
+    const code=layout.printCollectionCode===false?'':parts.code||'';
+    const number=layout.numberFormat==='number'?parts.number.split('/')[0]:parts.number;
+    for(const [id,key,value,size] of [['badgeCode','edition',code,t.badgeCodeSize],['badgeNumber','number',number,t.badgeNumberSize]]){
+      const spec=style(c,key,{size,weight:700,family:'Georgia, serif',color:ink,align:'center'});
+      scene.add(id,boxes[id],(paint,rect)=>{
+        const fitted=Math.min(size,rect.h*.85);
+        paint.font=spec.font.replace(/\d+(?:\.\d+)?px/,fitted+'px');paint.fillStyle=color(rect,ink,layout.text?.[key]?.color);
+        paint.textAlign='center';paint.textBaseline='middle';
+        if(id==='badgeCode'&&t.badgeSplitCode&&/^[A-Za-z]+\d+$/.test(value)){
+          const [,left,right]=value.match(/^([A-Za-z]+)(\d+)$/);
+          paint.fillText(left,rect.x+rect.w/4,rect.y+rect.h/2,rect.w/2-2);
+          paint.fillText(right,rect.x+rect.w*3/4,rect.y+rect.h/2,rect.w/2-2);
+        }else paint.fillText(value,rect.x+rect.w/2,rect.y+rect.h/2,rect.w);
+      },{adjustBox:true,empty:!value||!size,text:{key,value,size,color:ink},foilText:true});
+    }
+  }
   function addAlignedFooter(scene,ctx,c,layout,parts,{ink,glyphColor,outline}) {
+    if(badgeActive(layout)){addSetBadge(scene,ctx,c,layout,parts,{ink,glyphColor});return;}
     const activeMode=footerMode(c),character=hasCharacterFooter(c,layout)&&layout.footerPosition==='right';
     const auto=usesSharedFooter(c)?footerSettingsFor(state,activeMode).autoContrast:layout.independentFooter.autoContrast;
     const contrast=(rect,color,override)=>auto&&!override?footerInk(ctx,rect,color):{ink:override||color};
@@ -651,7 +708,7 @@ globalThis.MNC_FRONT = (() => {
   }
 
   function footerReserve(c) {
-    return values(c).footerPosition==='center'?Math.max(44,style(c,'number',{size:36}).size+24):0;
+    return !badgeActive(values(c))&&values(c).footerPosition==='center'?Math.max(44,style(c,'number',{size:36}).size+24):0;
   }
 
   function numberBox(c) {
@@ -681,8 +738,8 @@ globalThis.MNC_FRONT = (() => {
   function episodeBadgeBox(c) {
     if (!MNC_CARD_METADATA.hasCassette(c)) return null;
     const size=effective(c).episodeBadgeSize??32, footer=offset(c,'footer');
-    return box(c,'episodeBadge',{x:(c.template==='Standard'?320:331)-size/2+footer.x,
-      y:984-size*13/36+footer.y-footerReserve(c),w:size,h:size*26/36});
+    return box(c,'episodeBadge',{x:(badgeActive(values(c))?attributionBox(c).x+attributionBox(c).w-size/2: c.template==='Standard'?320:331)-size/2+footer.x,
+      y:(badgeActive(values(c))?attributionBox(c).y-12:984)-size*13/36+footer.y-footerReserve(c),w:size,h:size*26/36});
   }
 
   function drawEpisodeBadge(ctx,c,color) {
@@ -714,6 +771,6 @@ globalThis.MNC_FRONT = (() => {
   return {groups,textFields,settings,editable,effective,offset,box,style,textOffset,draw,paintNameplate,drawCredit,creditLabel,
     addHeader,attributionBox,addCollection,footerReserve,numberBox,collectionIconBox,typeIconBox,drawTypeIcon,
     footerMode,usesSharedFooter,isSharedFooterLayer,hasAlignedFooter,sharedFooterSettings,footerSettingsFor,startingFooterMode,
-    setFooterMode,footerLayers,characterDivider,addFooterDivider,footerTreatment,addFooterBacking,rarityKind,drawRarity,
+    setFooterMode,footerLayers,characterDivider,addFooterDivider,footerTreatment,addFooterBacking,rarityKind,drawRarity,badgeActive,badgeBase,badgeBoxes,
     episodeBadgeBox,drawEpisodeBadge,wrap,values,hex,mix,tone,surfaceText,emojiFont};
 })();

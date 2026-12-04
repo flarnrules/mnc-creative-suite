@@ -223,7 +223,7 @@
         const preview=await cardCanvas(deep(card),{rounded:true,onLayout:result=>{
           if(token!==requested)return;
           layers=editingSharedFooter()?result.filter(layer=>front.footerLayers(typeDraft.footerMode).includes(layer.id)):result;
-          if(!currentLayer())selected=layers.find(layer=>layer.id==='art')?.id||layers[0]?.id||'background';
+          if(!currentLayer())selected=(editingSharedFooter()?layers.find(layer=>layer.id==='setBadge'||layer.id==='footer'):layers.find(layer=>layer.id==='art'))?.id||layers[0]?.id||'background';
           layerList();
           showSelected();
           if(refreshInspector)renderInspector();
@@ -906,6 +906,17 @@
   function footerTreatmentFields(card){
     const t=front.footerTreatment(front.values(card).footerTreatment);
     const patch=(c,key,value)=>{front.editable(c).footerTreatment={...front.footerTreatment(front.values(c).footerTreatment),[key]:value};};
+    const badge=fields('Set Badge');
+    input(badge,'Footer layout',t.badgeMode,(c,v)=>patch(c,'badgeMode',v),{choices:[['badge','Set Badge · centered number'],['legacy','Legacy footer']],refresh:true});
+    if(t.badgeMode==='badge'){
+      const num=(label,key,min,max,step=1)=>input(badge,label,t[key],(c,v)=>patch(c,key,v===''?t[key]:v),{type:'number',min,max,step,refresh:true});
+      const col=(label,key,fallback)=>input(badge,label,t[key]||fallback,(c,v)=>patch(c,key,v),{type:'color',live:true});
+      num('Badge size (px)','badgeSize',64,180);num('Padding','badgePadding',0,24);num('Corner radius','badgeRadius',0,40);
+      col('Badge background','badgeFill','#141a22');input(badge,'Badge background opacity',t.badgeOpacity,(c,v)=>patch(c,'badgeOpacity',v),{type:'range',min:0,max:1,step:.01,live:true});
+      col('Badge outline','badgeStroke','#f1ecde');action(badge,'Automatic outline color',()=>change(c=>patch(c,'badgeStroke',''),{sync:true}));num('Outline width','badgeStrokeWidth',0,12,.5);
+      input(badge,'Internal dividers',t.badgeDividers,(c,v)=>patch(c,'badgeDividers',v),{type:'checkbox',refresh:true});input(badge,'Split set abbreviation',t.badgeSplitCode,(c,v)=>patch(c,'badgeSplitCode',v),{type:'checkbox',refresh:true});
+      num('Rarity size','badgeRaritySize',0,100);num('Set icon size','badgeIconSize',0,100);num('Abbreviation size','badgeCodeSize',0,80);num('Card number size','badgeNumberSize',0,80);
+    }
     const bg=fields('Footer background & border');
     input(bg,'Background',t.background,(c,v)=>patch(c,'background',v),{choices:[['native','Original card background'],['transparent','Transparent'],['solid','Solid color']],refresh:true});
     if(t.background==='solid'){
@@ -917,8 +928,8 @@
     input(bg,'Corner radius',t.radius,(c,v)=>patch(c,'radius',v===''?0:v),{type:'number',min:0,max:100});
     const rarity=fields('Rarity symbol');
     input(rarity,'Show rarity',t.rarityVisible,(c,v)=>patch(c,'rarityVisible',v),{type:'checkbox',refresh:true});
-    input(rarity,'Rarity position',t.rarityPosition,(c,v)=>patch(c,'rarityPosition',v),{choices:[['auto','Opposite card number'],['center','Bottom center'],['right','Bottom right']],refresh:true});
-    input(rarity,'Rarity size (px)',t.raritySize,(c,v)=>patch(c,'raritySize',v===''?24:v),{type:'number',min:0,max:100});
+    if(t.badgeMode==='legacy')input(rarity,'Rarity position',t.rarityPosition,(c,v)=>patch(c,'rarityPosition',v),{choices:[['auto','Opposite card number'],['center','Bottom center'],['right','Bottom right']],refresh:true});
+    if(t.badgeMode==='legacy')input(rarity,'Rarity size (px)',t.raritySize,(c,v)=>patch(c,'raritySize',v===''?24:v),{type:'number',min:0,max:100});
     input(rarity,'Rarity color',t.rarityColor||'#f1ecde',(c,v)=>patch(c,'rarityColor',v),{type:'color',live:true});
     action(rarity,'Automatic contrast',()=>change(c=>patch(c,'rarityColor',''),{sync:true}));
     if(typeDraft?.kind==='footer')input(rarity,'Preview rarity',card.rarity,(c,v)=>{c.rarity=v;},{choices:['Common','Uncommon','Rare','Double Rare','Ultra Rare','Hyper Mega Rare'].map(v=>[v,v]),refresh:true});
@@ -934,7 +945,7 @@
     input(options,'Footer ink',layout.independentFooter.autoContrast?'auto':'palette',
       (c,value)=>{front.editable(c).independentFooter.autoContrast=value==='auto';},
       {choices:[['auto','Auto contrast'],['palette','Card palette']]});
-    input(options,'Card number position',layout.footerPosition,(c,value)=>{
+    if(!front.badgeActive(layout))input(options,'Card number position',layout.footerPosition,(c,value)=>{
       const ed=front.editable(c);
       ed.footerPosition=value;
       (ed.text.number??={}).align=value==='center'?'center':character?'left':'right';
@@ -943,7 +954,7 @@
         if(layer){delete layer.x;delete layer.y;MNC_LAYOUT.cleanLayer(c,id);}
       }
     },{choices:[['right','Bottom right'],['center','Bottom center']],refresh:true});
-    if(layer.text&&layout.footerPosition==='right')action(options,'Align number with Set Abbrev',()=>change(c=>{
+    if(layer.text&&!front.badgeActive(layout)&&layout.footerPosition==='right')action(options,'Align number with Set Abbrev',()=>change(c=>{
       const code=layers.find(item=>item.id==='footer'),number=layers.find(item=>item.id==='number');
       const abbrev=model.geometry(c,code.id,code.base),count=model.geometry(c,number.id,number.base);
       const align=front.values(c).text?.edition?.align||(character?'left':'right');
@@ -954,7 +965,7 @@
     action(options,character?'Restore Character defaults':'Restore corner defaults',()=>change(resetSharedFooterDraft,{sync:true}));
     footerTreatmentFields(card);
     geometryFields(layer);
-    if(layer.id==='footerBacking'||layer.id==='footerRarity')return;
+    if(['footerBacking','footerRarity','setBadge','badgeRarity','badgeIcon','badgeCode','badgeNumber'].includes(layer.id))return;
     if(layer.text)typography(fields('Typography'),card,layer.text,true,{pickColor:false});
     else if(layer.id==='setIcon')input(fields('Set Symbol'),'Symbol size (px)',layout.setIcon,(c,value)=>{
       front.editable(c).setIcon=value===''?front.sharedFooterSettings(null,typeDraft.footerMode).markSize:value;
@@ -1316,7 +1327,7 @@
     histories.delete(card.id);
     typeDraft={kind:'footer',id,footerMode,name:footerMode==='character'?'Character footer':'shared footer',card,initial:json(card)};
     tab('layoutDesigner');
-    editLayer(layer,{scroll:true});
+    editLayer(front.badgeActive(front.values(card))&&['footer','number','setIcon','footerRarity'].includes(layer)?'setBadge':layer,{scroll:true});
   };
   window.MNC_editReusableDesign=(designId='',previewType,assignment='other')=>{
     const saved=state.templates.find(design=>design.id===designId);
