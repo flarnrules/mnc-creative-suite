@@ -27,12 +27,16 @@ globalThis.MNC_PROJECT_LIBRARY=(()=>{
   }
   const stable=v=>JSON.stringify(v,(_k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
   const same=(a,b)=>stable(a)===stable(b);
+  const assetRefKeys=new Set(['sourceAssetId','assetId','overlayAssetId','foilImprintAssetId','textureAssetId','typeIconAsset','setGlyphAsset']);
+  function dependencies(card){const ids=new Set();function walk(v){if(v&&typeof v==='object')for(const [k,x] of Object.entries(v)){if(assetRefKeys.has(k)&&typeof x==='string'&&x)ids.add(x);else walk(x);}}walk(card);return ids;}
   function inspect(base,source){
     const byId=new Map(base.cards.map(c=>[c.id,c]));
     const byCatalog=new Map(base.cards.filter(c=>c.catalogId).map(c=>[c.catalogId,c]));
+    const baseAssets=new Map(base.assets.map(a=>[a.id,a])),sourceAssets=new Map(source.assets.map(a=>[a.id,a]));
+    const equivalent=c=>[...dependencies(c)].every(id=>same(baseAssets.get(id),sourceAssets.get(id)));
     return source.cards.map(c=>{
       const prior=byId.get(c.id)||byCatalog.get(c.catalogId);
-      return {id:c.id,title:c.title||c.id,status:!prior?'New':same(prior,c)?'Identical':'Conflict',prior:prior?.title||''};
+      return {id:c.id,title:c.title||c.id,status:!prior?'New':same(prior,c)&&equivalent(c)?'Identical':'Conflict',prior:prior?.title||''};
     });
   }
   function merge(base,source,selected,label='Incoming'){
@@ -54,7 +58,7 @@ globalThis.MNC_PROJECT_LIBRARY=(()=>{
     const groupMembers=new Set(selectedGroups.flatMap(g=>g.memberIds));
     const reused=new Set();
     for(const c of incoming.cards){
-      if(!wanted.has(c.id)){if(baseCards.has(c.id)&&same(baseCards.get(c.id),c))maps.card.set(c.id,c.id);continue;}
+      if(!wanted.has(c.id)){if(status.get(c.id)==='Identical'&&baseCards.has(c.id))maps.card.set(c.id,c.id);continue;}
       if(status.get(c.id)==='Identical'&&!groupMembers.has(c.id)){maps.card.set(c.id,c.id);reused.add(c.id);report.identical++;continue;}
       maps.card.set(c.id,allocate(cardIds,c.id,'card'));
     }
