@@ -289,7 +289,8 @@ globalThis.MNC_LAYOUT = (() => {
   }
 
   function addCredits(scene,card,options) {
-    scene.add('artist',MNC_FRONT.attributionBox(card,options),ctx=>MNC_FRONT.drawCredit(ctx,card,options),{foilText:true});
+    const compact=!!MNC_FRONT.compactCreditBox(card);
+    scene.add('artist',MNC_FRONT.attributionBox(card,options),(ctx,rect)=>MNC_FRONT.drawCredit(ctx,card,compact?{...options,rect}:options),{adjustBox:compact,foilText:true});
   }
 
   function addEpisodeBadge(scene,card,color) {

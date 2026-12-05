@@ -79,13 +79,13 @@ globalThis.MNC_FRONT = (() => {
   const hex = value => typeof value==='string' && /^#[\da-f]{6}$/i.test(value);
   const channels = color=>color.slice(1).match(/../g).map(value=>parseInt(value,16));
   const emojiFont = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
-  const sharedFooterLayers=['footer','number','setIcon','footerRarity','footerBacking','setBadge','badgeRarity','badgeIcon','badgeCode','badgeNumber','footerLine'];
+  const sharedFooterLayers=['artist','footer','number','setIcon','footerRarity','footerBacking','setBadge','badgeRarity','badgeIcon','badgeCode','badgeNumber','footerLine'];
   const characterFooterLayers=sharedFooterLayers;
   const footerMode=card=>card?.collectionFooterMode==='character'&&card.family==='Character'?'character':
     card?.collectionFooterMode==='shared'?'shared':'custom';
   const usesSharedFooter=card=>footerMode(card)!=='custom';
   const footerLayers=mode=>mode==='character'?characterFooterLayers:sharedFooterLayers;
-  const isSharedFooterLayer=(card,id)=>usesSharedFooter(card)&&footerLayers(footerMode(card)).includes(id);
+  const isSharedFooterLayer=(card,id)=>usesSharedFooter(card)&&footerLayers(footerMode(card)).includes(id)&&(id!=='artist'||footerSettingsFor(state,footerMode(card))?.creditLayout?.enabled===true);
   const footerSettingsFor=(project,mode)=>mode==='character'?project.characterFooter:project.sharedFooter;
   const cornerFooter={codeSize:23,numberSize:19,markSize:42};
   const characterCorner={codeSize:30,numberSize:21,markSize:52};
@@ -93,6 +93,14 @@ globalThis.MNC_FRONT = (() => {
   function footerTreatment(v={}){
     v=v||{};const n=(k,d,max)=>Number.isFinite(v[k])?clampNumber(v[k],0,max):d;
     return {badgeMode:v.badgeMode==='legacy'?'legacy':'badge',badgeSize:Math.max(64,n('badgeSize',108,180)),badgePadding:n('badgePadding',5,24),badgeFill:hex(v.badgeFill)?v.badgeFill:'#141a22',badgeOpacity:n('badgeOpacity',0,1),badgeStroke:hex(v.badgeStroke)?v.badgeStroke:'',badgeStrokeWidth:n('badgeStrokeWidth',1.5,12),badgeRadius:n('badgeRadius',7,40),badgeDividers:v.badgeDividers!==false,badgeSplitCode:v.badgeSplitCode===true,badgeRaritySize:n('badgeRaritySize',34,100),badgeIconSize:n('badgeIconSize',36,100),badgeCodeSize:n('badgeCodeSize',24,144),badgeNumberSize:n('badgeNumberSize',28,144),badgeNumberAlign:['left','center','right'].includes(v.badgeNumberAlign)?v.badgeNumberAlign:'center',badgeCodeAlign:['left','center','right'].includes(v.badgeCodeAlign)?v.badgeCodeAlign:'center',background:['native','transparent','solid'].includes(v.background)?v.background:'native',color:hex(v.color)?v.color:'#141a22',opacity:n('opacity',1,1),stroke:hex(v.stroke)?v.stroke:'#b8a788',strokeWidth:n('strokeWidth',0,32),radius:n('radius',0,100),rarityVisible:v.rarityVisible!==false,raritySize:n('raritySize',24,100),rarityColor:hex(v.rarityColor)?v.rarityColor:'',rarityPosition:['center','right'].includes(v.rarityPosition)?v.rarityPosition:'auto'};
+  }
+  function creditLayoutSettings(value){
+    const v=value||{},out={enabled:v.enabled===true,align:['left','center','right'].includes(v.align)?v.align:'left',verticalAlign:['top','center','bottom'].includes(v.verticalAlign)?v.verticalAlign:'center',gap:Number.isFinite(v.gap)?clampNumber(v.gap,0,24):3,width:Number.isFinite(v.width)?clampNumber(v.width,80,400):216};
+    if(Number.isFinite(v.size))out.size=clampNumber(v.size,7,48);
+    if(Object.hasOwn(styleByFont,v.font))out.font=v.font;
+    if(['normal','bold','italic','bold-italic'].includes(v.style))out.style=v.style;
+    if(hex(v.color))out.color=v.color;
+    return out;
   }
   function sharedFooterSettings(value,mode='shared'){
     const corner=mode==='character'?characterCorner:cornerFooter;
@@ -107,7 +115,7 @@ globalThis.MNC_FRONT = (() => {
     for(const [id,layer] of Object.entries(layers))if(!['footerLine','footerRarity','footerBacking','setBadge','badgeRarity','badgeIcon','badgeCode','badgeNumber'].includes(id))delete layer.hidden;
     return {position:value?.position==='center'?'center':'right',codeSize:size('codeSize',corner.codeSize,7,144),
       numberSize:size('numberSize',corner.numberSize,7,144),markSize:size('markSize',corner.markSize,0,200),
-      autoContrast:value?.autoContrast!==false,useForNewCards:value?.useForNewCards===true,newCardPolicy:value?.newCardPolicy===true,symbol:value?.symbol?MNC_SYMBOLS.normalize(value.symbol,'collection'):null,text,layers,treatment:footerTreatment(value?.treatment)};
+      creditLayout:creditLayoutSettings(value?.creditLayout??{enabled:!value}),autoContrast:value?.autoContrast!==false,useForNewCards:value?.useForNewCards===true,newCardPolicy:value?.newCardPolicy===true,symbol:value?.symbol?MNC_SYMBOLS.normalize(value.symbol,'collection'):null,text,layers,treatment:footerTreatment(value?.treatment??(!value?{badgeSize:96,badgeNumberSize:26}:undefined))};
   }
 
   function startingFooterMode(project,card){
@@ -173,6 +181,7 @@ globalThis.MNC_FRONT = (() => {
     }
     const next={offsets,text};
     if(value?.footerTreatment)next.footerTreatment=footerTreatment(value.footerTreatment);
+    if(value?.creditLayout)next.creditLayout=creditLayoutSettings(value.creditLayout);
     const movieDataDesign=globalThis.MNC_MOVIE_DATA?.normalizeDesign(value?.movieDataDesign);if(movieDataDesign)next.movieDataDesign=movieDataDesign;
     const movieCredits=globalThis.MNC_MOVIE_DATA?.normalizeCredits(value?.movieCredits);if(movieCredits)next.movieCredits=movieCredits;
     if (['stacked','line','byline','hidden'].includes(value?.creditMode)) next.creditMode=value.creditMode;
@@ -237,7 +246,9 @@ globalThis.MNC_FRONT = (() => {
     offsets.number={x:0,y:0};
     text.edition={...from.text.edition};
     text.number={...from.text.number};
+    layout.creditLayout=creditLayoutSettings(shared.creditLayout);
     for(const id of footerLayers(mode)){
+      if(id==='artist'&&!layout.creditLayout.enabled)continue;
       delete card.layoutDesign?.layers?.[id];
       const layer=shared.layers[id];
       if(layer)Object.assign(MNC_LAYOUT.layerEdit(card,id),deep(layer));
@@ -405,7 +416,15 @@ globalThis.MNC_FRONT = (() => {
     return {rows,align,x:anchor.x,top,width,baseline:anchor.y};
   }
 
+  function compactCreditBox(c,layout=values(c)){
+    const cfg=layout.creditLayout;
+    if(!cfg?.enabled)return null;
+    // Use the actual badge rectangle as the common vertical reference. No dependency on the divider or credit bounds.
+    const badge=badgeActive(layout)?MNC_LAYOUT.geometry(c,'setBadge',badgeBase(layout)):{y:917,h:86};
+    return {x:54,y:badge.y,w:cfg.width,h:badge.h};
+  }
   function attributionBox(c,at) {
+    const compact=compactCreditBox(c);if(compact)return compact;
     const block=attributionLayout(c,at);
     return {x:block.x,y:block.top,w:block.width,h:block.baseline-block.top+10};
   }
@@ -422,8 +441,29 @@ globalThis.MNC_FRONT = (() => {
     draw(ctx,c,id,value,x,y,options);
   }
 
-  function drawCredit(ctx,c,{x,y,ink,muted=ink,outline=false}) {
-    const block=attributionLayout(c,{x,y});
+  function drawCredit(ctx,c,{x,y,ink,muted=ink,outline=false,rect}={}) {
+    const block=attributionLayout(c,{x,y}),cfg=values(c).creditLayout;
+    if(cfg?.enabled){
+      const r=rect||MNC_LAYOUT.geometry(c,'artist',compactCreditBox(c)),pad=3;
+      if(!block.rows.length)return;
+      const rows=block.rows.map(row=>{
+        const base=style(c,row.id,{size:textFields[row.id][2],weight:600,family:'system-ui',color:row.id==='film'||row.id==='episode'?muted:ink});
+        const font=styleByFont[cfg.font]||base.family,weight=cfg.style?(cfg.style.includes('bold')?700:400):base.weight,italic=cfg.style?cfg.style.includes('italic'):base.italic;
+        return {text:[row.label,row.name].filter(Boolean).join(' '),size:cfg.size??base.size,font,weight,italic,color:cfg.color||base.color};
+      });
+      const heights=rows.map(row=>row.size*1.15),natural=heights.reduce((a,b)=>a+b,0)+cfg.gap*Math.max(0,rows.length-1);
+      const fit=Math.min(1,Math.max(1,r.h-2*pad)/Math.max(1,natural)),height=natural*fit;
+      let top=r.y+pad+(cfg.verticalAlign==='center'?(r.h-2*pad-height)/2:cfg.verticalAlign==='bottom'?r.h-2*pad-height:0);
+      const tx=r.x+(cfg.align==='center'?r.w/2:cfg.align==='right'?r.w-pad:pad),width=Math.max(1,r.w-2*pad);
+      ctx.save();ctx.beginPath();ctx.rect(r.x,r.y,r.w,r.h);ctx.clip();ctx.textAlign=cfg.align;ctx.textBaseline='middle';
+      for(let i=0;i<rows.length;i++){
+        const row=rows[i],lineH=heights[i]*fit,yy=top+lineH/2;
+        ctx.font=(row.italic?'italic ':'')+row.weight+' '+(row.size*fit)+'px '+row.font;ctx.fillStyle=row.color;
+        if(outline){ctx.strokeStyle='#11131b';ctx.lineWidth=2;ctx.lineJoin='round';ctx.strokeText(row.text,tx,yy,width);}
+        ctx.fillText(row.text,tx,yy,width);top+=lineH+cfg.gap*fit;
+      }
+      ctx.restore();return;
+    }
     const {align,width}=block;
     const alignedX=block.x+(align==='left'?0:align==='center'?width/2:width);
     for(const {id,name,label,baseline} of block.rows){
@@ -590,16 +630,17 @@ globalThis.MNC_FRONT = (() => {
   const badgeActive=layout=>layout.footerTreatment?.badgeMode==='badge';
   function badgeBase(layout){
     const size=footerTreatment(layout.footerTreatment).badgeSize;
-    return {x:708-size,y:1008-size,w:size,h:size};
+    return {x:708-size,y:(layout.creditLayout?.enabled?1002:1008)-size,w:size,h:size};
   }
   function badgeBoxes(card,layout){
     const t=footerTreatment(layout.footerTreatment),b=MNC_LAYOUT.geometry(card,'setBadge',badgeBase(layout));
     const halfW=b.w/2,halfH=b.h/2,pad=Math.min(t.badgePadding,halfW*.2,halfH*.2);
     const box=(cx,cy,size)=>{const s=Math.max(0,Math.min(size,halfW-2*pad,halfH-2*pad));return {x:cx-s/2,y:cy-s/2,w:s,h:s};};
-    const numberW=260,numberH=Math.max(4,t.badgeNumberSize*1.35);
+    const compact=layout.creditLayout?.enabled===true;
+    const numberW=compact?200:260,numberH=Math.max(4,t.badgeNumberSize*1.35);
     const divider=characterDivider(card,card.template==='Standard'?{x:57,y:1008}:undefined);
     const bottom=CH-42,top=Math.min(bottom,divider?divider.rect.y+divider.rect.h:916);
-    const middle=(top+bottom)/2;
+    const middle=compact?b.y+b.h/2:(top+bottom)/2;
     return {setBadge:b,badgeRarity:box(b.x+halfW/2,b.y+halfH/2,t.badgeRaritySize),
       badgeIcon:box(b.x+halfW*1.5,b.y+halfH/2,t.badgeIconSize),
       badgeCode:{x:b.x+pad,y:b.y+halfH+pad,w:Math.max(4,b.w-2*pad),h:Math.max(4,halfH-2*pad)},
@@ -807,6 +848,6 @@ globalThis.MNC_FRONT = (() => {
   return {groups,textFields,settings,editable,effective,offset,box,style,textOffset,draw,paintNameplate,drawCredit,creditLabel,
     addHeader,attributionBox,addCollection,footerReserve,numberBox,collectionIconBox,typeIconBox,drawTypeIcon,
     footerMode,usesSharedFooter,isSharedFooterLayer,hasAlignedFooter,sharedFooterSettings,footerSettingsFor,startingFooterMode,
-    setFooterMode,footerLayers,characterDivider,addFooterDivider,footerTreatment,addFooterBacking,rarityKind,drawRarity,badgeActive,badgeBase,badgeBoxes,
+    setFooterMode,footerLayers,creditLayoutSettings,compactCreditBox,characterDivider,addFooterDivider,footerTreatment,addFooterBacking,rarityKind,drawRarity,badgeActive,badgeBase,badgeBoxes,
     episodeBadgeBox,drawEpisodeBadge,wrap,values,hex,mix,tone,surfaceText,emojiFont};
 })();

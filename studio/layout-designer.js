@@ -664,7 +664,7 @@
     }
   }
 
-  function creditFields(card) {
+  function creditFields(card,{contentOnly=false}={}) {
     const host=fields('Credits & source');
     const attribution=MNC_CARD_METADATA.attribution(card);
     input(host,'Illustrator',attribution.illustration,(c,value)=>{
@@ -693,6 +693,7 @@
         }
       }
     }
+    if(contentOnly)return;
     const style=fields('Typography');
     const options=['artist','concept','actor','film','episode',...(card.family==='Movie'?m.productionFields.map(x=>x.id):[])].map(key=>[key,front.textFields[key][0]]);
     const follow=node('div');
@@ -917,6 +918,7 @@
     layout.footerPosition=standard.position;
     layout.setIcon=standard.markSize;
     layout.footerTreatment=front.footerTreatment(standard.treatment);
+    layout.creditLayout=front.creditLayoutSettings(standard.creditLayout);
     layout.independentFooter.autoContrast=standard.autoContrast;
     for(const key of ['edition','number'])delete layout.text[key];
     for(const id of front.footerLayers(typeDraft.footerMode))delete card.layoutDesign?.layers?.[id];
@@ -1099,6 +1101,50 @@
     geometryFields(layer);
     footerScopeActions(card,layer,false);
   }
+  function patchCredit(c,key,value){
+    const cfg=front.creditLayoutSettings(front.values(c).creditLayout);
+    if(value===''||value===undefined)delete cfg[key];else cfg[key]=value;
+    front.editable(c).creditLayout=front.creditLayoutSettings(cfg);
+  }
+  function clearFooterGeometry(c,ids){
+    for(const id of ids){const e=c.layoutDesign?.layers?.[id];if(!e)continue;for(const k of ['x','y','w','h'])delete e[k];model.cleanLayer(c,id);}
+  }
+  function cohesiveFooterFields(card){
+    const host=fields('Three-part footer');
+    host.append(node('p','Credits, card number and Set Badge are independent layers. Align them as a row or drag each separately.','ld-muted'));
+    const row=pair(host);
+    for(const [id,label] of [['artist','Credits'],[front.badgeActive(front.values(card))?'badgeNumber':'number','Number'],[front.badgeActive(front.values(card))?'setBadge':'footer','Set Badge']]){
+      action(row,label,()=>editLayer(id,{scroll:true}));
+    }
+    if(!front.badgeActive(front.values(card)))return;
+    action(host,'Center all three vertically',()=>change(c=>{
+      const badge=layers.find(l=>l.id==='setBadge'),number=layers.find(l=>l.id==='badgeNumber'),credits=layers.find(l=>l.id==='artist');if(!badge||!number||!credits)return;
+      const mid=badge.rect.y+badge.rect.h/2;
+      setGeometry(c,number,{x:(CW-number.rect.w)/2,y:mid-number.rect.h/2});
+      setGeometry(c,credits,{y:mid-credits.rect.h/2});patchCredit(c,'verticalAlign','center');patchFooter(c,'badgeNumberAlign','center');
+    },{sync:true}));
+    action(host,'Apply compact aligned footer…',()=>{
+      if(!confirm('Reset placement of credits, number, badge, its cells and divider to the compact layout? Text and card data are retained.'))return;
+      change(c=>{front.editable(c).creditLayout=front.creditLayoutSettings({...front.values(c).creditLayout,enabled:true,width:216,verticalAlign:'center',gap:3});
+        patchFooter(c,'badgeSize',96);patchFooter(c,'badgeNumberSize',26);patchFooter(c,'badgeNumberAlign','center');
+        clearFooterGeometry(c,['artist','badgeNumber','setBadge','badgeRarity','badgeIcon','badgeCode','footerLine']);
+      },{sync:true});
+    });
+  }
+  function compactCreditFields(layer,card){
+    const cfg=front.creditLayoutSettings(front.values(card).creditLayout),host=fields('Credits & source · layout');
+    host.append(node('p','Only layout and styling are shared. Movie production credits and every card’s attribution remain its own data.','ld-muted'));
+    input(host,'Horizontal alignment',cfg.align,(c,v)=>patchCredit(c,'align',v),{choices:[['left','Left'],['center','Center'],['right','Right']],refresh:true});
+    input(host,'Vertical alignment',cfg.verticalAlign,(c,v)=>patchCredit(c,'verticalAlign',v),{choices:[['top','Top'],['center','Center'],['bottom','Bottom']],refresh:true});
+    input(host,'Line spacing (px)',cfg.gap,(c,v)=>patchCredit(c,'gap',v===''?3:v),{type:'number',min:0,max:24,refresh:true});
+    input(host,'Font',cfg.font||'',(c,v)=>patchCredit(c,'font',v),{choices:fonts,refresh:true});
+    input(host,'Style',cfg.style||'',(c,v)=>patchCredit(c,'style',v),{choices:weights,refresh:true});
+    input(host,'Font size (blank = individual)',cfg.size??'',(c,v)=>patchCredit(c,'size',v),{type:'number',min:7,max:48,refresh:true});
+    input(host,'Text color',cfg.color||palette(card).ink,(c,v)=>patchCredit(c,'color',v),{type:'color',live:true});
+    action(host,'Use individual / palette colors',()=>change(c=>patchCredit(c,'color',''),{sync:true}));
+    host.append(node('p','Long credit lists fit inside the block. Resize the box to give additional Movie production credits more space.','ld-muted'));
+    if(editingSharedFooter()){geometryFields(layer);footerScopeActions(card,layer,false);}
+  }
   function sharedFooterFields(layer,card) {
     for(const id of ['ldFillTab','ldMaskTab'])$(id).hidden=true;
     for(const [id,view] of [['ldPropertiesTab','properties'],['ldEffectsTab','effects']]){
@@ -1106,6 +1152,8 @@
       $(id).setAttribute('aria-pressed',String(mode===view));
     }
     if(mode==='effects'){effectFields(layer,card);return;}
+    cohesiveFooterFields(card);
+    if(layer.id==='artist'){compactCreditFields(layer,card);return;}
     if(dedicatedFooter(layer,card)){badgeElementFields(layer,card);return;}
     const character=editingCharacterFooter(),layout=front.values(card),options=fields(character?'Character footer':'Shared footer');
     input(options,'Footer ink',layout.independentFooter.autoContrast?'auto':'palette',
@@ -1209,6 +1257,7 @@
       for(const id of ['ldFillTab','ldEffectsTab','ldMaskTab'])$(id).hidden=true;
       $('ldPropertiesTab').hidden=false;
       $('ldPropertiesTab').setAttribute('aria-pressed','true');
+      if(layer.id==='artist'){creditFields(card,{contentOnly:true});footerScopeActions(card,layer,true);return;}
       if(dedicatedFooter(layer,card)){badgeElementFields(layer,card,true);return;}
       if(layer.id==='number')numberContent(card);
       const character=front.footerMode(card)==='character';
@@ -1265,7 +1314,7 @@
     else switch(layer.id){
       case 'art': artFields(card);break;
       case 'plate': plateFields(card);break;
-      case 'artist': creditFields(card);break;
+      case 'artist': creditFields(card);if(front.values(card).creditLayout?.enabled)compactCreditFields(layer,card);break;
       case 'match': matchFields(card);break;
       case 'cornerIcon':
       case 'setIcon': symbolFields(layer,card);break;
@@ -1550,6 +1599,7 @@
     card.collectionSymbol=null;card.collectionSymbolMode='standard';
     front.setFooterMode(card,'custom',{copyShared:true});
     const savedFooter=front.footerSettingsFor(state,footerMode);
+    if(!savedFooter.creditLayout?.enabled){front.editable(card).creditLayout=front.creditLayoutSettings({enabled:true});delete card.layoutDesign?.layers?.artist;}
     card.footerDefaultForNew=savedFooter.useForNewCards===true;
     card.footerDefaultPolicy=savedFooter.newCardPolicy===true;
     histories.delete(card.id);
@@ -1582,7 +1632,7 @@
       state[key]=front.sharedFooterSettings({...state[key],position:layout.footerPosition,useForNewCards:card.footerDefaultForNew===true,newCardPolicy:card.footerDefaultPolicy===true,
         symbol:card.footerSymbolChanged?(card.footerSymbolReset?null:card.collectionSymbolMode==='hidden'?{...MNC_SYMBOLS.defaults('collection'),source:'hidden'}:card.collectionSymbol):state[key].symbol,
         codeSize:layout.text.edition?.size,numberSize:layout.text.number?.size,markSize:layout.setIcon,
-        text:layout.text,layers:card.layoutDesign?.layers,treatment:layout.footerTreatment,autoContrast:layout.independentFooter.autoContrast},footerLayout);
+        text:layout.text,layers:card.layoutDesign?.layers,creditLayout:layout.creditLayout,treatment:layout.footerTreatment,autoContrast:layout.independentFooter.autoContrast},footerLayout);
       histories.delete(card.id);
       typeDraft=null;
       persist();

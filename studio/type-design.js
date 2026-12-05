@@ -5,7 +5,7 @@ globalThis.MNC_TYPE_DESIGN = (() => {
   const idFor=card=>MNC_SET_PLAN.profileFor(card);
   const copy=value=>JSON.parse(JSON.stringify(value));
   const matchKeys=['matchLayout','matchOrder','matchLabels','matchIcons','matchNames','matchStyle','matchColor','matchOpacity','matchGap','matchIcon','matchIconX','matchIconY','winLabel','lossLabel'];
-  const footerKeys=['footerTreatment','footerPosition','independentFooter','numberFormat','numberBadge','creditMode','creditAlign','creditLabel','creditWidth','setIcon','setIconX','setIconY','printCollectionCode','printEdition','footerRule'];
+  const footerKeys=['creditLayout','footerTreatment','footerPosition','independentFooter','numberFormat','numberBadge','creditMode','creditAlign','creditLabel','creditWidth','setIcon','setIconX','setIconY','printCollectionCode','printEdition','footerRule'];
   const footerText=['artist','concept','actor','film','episode','edition','number','artLabel'];
   const footerOffsets=['artist','footer','number','episodeBadge'];
   const typeText=['typeRule','rule','ruleTitle','timing','quote','matchLabel','matchValue','headerSubtype'];
@@ -89,7 +89,7 @@ globalThis.MNC_TYPE_DESIGN = (() => {
     if(mode!=='custom'){
       const shared=MNC_FRONT.footerSettingsFor(project,mode);
       Object.assign(result,{footerPosition:shared.position,numberFormat:'fraction',numberBadge:'none',
-        footerTreatment:MNC_FRONT.footerTreatment(shared.treatment),setIcon:shared.markSize,printCollectionCode:true,printEdition:false});
+        creditLayout:MNC_FRONT.creditLayoutSettings(shared.creditLayout),footerTreatment:MNC_FRONT.footerTreatment(shared.treatment),setIcon:shared.markSize,printCollectionCode:true,printEdition:false});
       const character=mode==='character';
       if(character)result.footerRule=true;
       delete result.offsets.number;
