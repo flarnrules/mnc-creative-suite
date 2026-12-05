@@ -13,6 +13,23 @@
   const alignment=document.createElement('div');alignment.className='buttonbar';alignment.innerHTML='<button id="backCenterX" type="button">Center X</button><button id="backCenterY" type="button">Center Y</button>';props.prepend(alignment);
   editor.append(tabs,props,effects);
   const grouping=document.createElement('div');grouping.className='back-group-tools';grouping.innerHTML='<p id="backGroupStatus" class="muted tiny"></p><div class="buttonbar"><button id="backGroup" type="button">Group checked</button><button id="backUngroup" type="button">Ungroup</button><button id="backGroupSelect" type="button">Select group</button></div>';$('backLayerList').after(grouping);
+  const baseTools=document.createElement('div');baseTools.className='back-base-tools';
+  baseTools.innerHTML='<label class="label">Back base artwork<select id="backBaseAsset"></select></label><div class="buttonbar"><button id="backSetBase" type="button">Set as base image</button><button id="backNewBase" type="button">New back from image</button></div><p class="muted tiny">Uses existing Artwork library. Base images sit below other layers.</p>';
+  $('backSelect').parentElement.after(baseTools);
+  const lock=document.createElement('label');lock.className='toggle';lock.innerHTML='<input type="checkbox" data-back-layer="locked"> Lock position / size';props.prepend(lock);
+  const nudge=document.createElement('div');nudge.className='buttonbar';nudge.innerHTML='<button type="button" data-nudge="-1,0" aria-label="Move left">←</button><button type="button" data-nudge="0,-1" aria-label="Move up">↑</button><button type="button" data-nudge="0,1" aria-label="Move down">↓</button><button type="button" data-nudge="1,0" aria-label="Move right">→</button><button type="button" data-size="-1">Size −</button><button type="button" data-size="1">Size +</button>';props.prepend(nudge);
+  const mobile=document.createElement('div');mobile.className='back-mobile-tabs';mobile.innerHTML='<button type="button" data-back-pane="controls">Edit layers</button><button type="button" data-back-pane="drafts">Drafts / base art</button><button type="button" data-back-pane="focus">Full preview</button>';
+  panel.querySelector('.back-proof').append(mobile);
+  mobile.onclick=e=>{const pane=e.target.closest('[data-back-pane]')?.dataset.backPane;if(!pane)return;panel.dataset.mobilePane=panel.dataset.mobilePane==='focus'&&pane==='focus'?'controls':pane;syncMobile();};
+  panel.dataset.mobilePane='controls';
+  function syncMobile(){
+    if(!matchMedia('(max-width:700px)').matches||activeTab!=='backs')return;
+    const top=panel.getBoundingClientRect().top,available=Math.max(280,(window.visualViewport?.height||innerHeight)-Math.max(0,top)-8);
+    panel.style.setProperty('--back-available',available+'px');
+    for(const button of mobile.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.backPane===panel.dataset.mobilePane));
+    mobile.querySelector('[data-back-pane="focus"]').textContent=panel.dataset.mobilePane==='focus'?'Back to editing':'Full preview';
+  }
+  window.addEventListener('resize',syncMobile);window.visualViewport?.addEventListener('resize',syncMobile);
   const projectFields=panel.querySelectorAll('[data-back-field]');
   const layerFields=panel.querySelectorAll('[data-back-layer]');
   const assetSelect=$('backLayerAsset');
@@ -64,6 +81,7 @@
       el.addEventListener('input',()=>{
         const object=read();
         if(!object)return;
+        if(object===editLayer()&&object.locked&&['x','y','w','h','rotation'].includes(valueKey)){putControl(el,object[valueKey]);return;}
         const value=prettyValue(el);
         if(Number.isNaN(value)||value===object[valueKey])return;
         const continuous=['range','number','color','text','textarea'].includes(el.type);
@@ -80,7 +98,7 @@
           if(object===editDesign())updateDesignOptions();
           else renderLayers();
           updateActiveStatus();
-        }else if(['visible','repeat'].includes(valueKey))renderLayers();
+        }else if(['visible','repeat','locked'].includes(valueKey))renderLayers();
         updateControlsVisibility();
         queueRender();
       });
@@ -120,6 +138,9 @@
     $('backInnerColor').hidden=design.border!=='double';
     const layer=editLayer();
     for(const section of panel.querySelectorAll('[data-back-kind]'))section.hidden=layer?.kind!==section.dataset.backKind;
+    for(const input of layerFields)if(['x','y','w','h','rotation'].includes(input.dataset.backLayer))input.disabled=!!layer?.locked;
+    for(const input of nudge.querySelectorAll('button'))input.disabled=!!layer?.locked;
+    $('backCenterX').disabled=$('backCenterY').disabled=!!layer?.locked;
     $('backLayerOutline').hidden=false;props.hidden=inspectorMode!=='properties';effects.hidden=inspectorMode!=='effects';$('backPropertiesTab').setAttribute('aria-pressed',String(inspectorMode==='properties'));$('backEffectsTab').setAttribute('aria-pressed',String(inspectorMode==='effects'));
     $('backShapeRadiusField').hidden=layer?.shape!=='rounded';
     $('backImageNotice').textContent=layer?.kind==='image'&&layer.assetId&&!window.MNC_backImageSource(layer,state)?
@@ -142,7 +163,7 @@
       const title=document.createElement('strong');
       title.textContent=backs.layerName(layer);
       const details=document.createElement('span');
-      details.textContent=[backs.layerKinds[layer.kind],layer.repeat?'180° pair':'',layer.groupId?'Group: '+(layer.groupName||layer.groupId):'',layer.visible?'':'Hidden'].filter(Boolean).join(' · ');
+      details.textContent=[backs.layerKinds[layer.kind],layer.repeat?'180° pair':'',layer.groupId?'Group: '+(layer.groupName||layer.groupId):'',layer.baseArt?'Base': '',layer.locked?'Locked':'',layer.visible?'':'Hidden'].filter(Boolean).join(' · ');
       select.append(title,details);
       select.onclick=()=>selectLayer(layer.id);
       const visibility=document.createElement('button');
@@ -159,8 +180,8 @@
     }
     $('backEmptyLayers').hidden=!!layers.length;
     const index=layers.findIndex(layer=>layer.id===selectedId);
-    $('backRaise').disabled=index<0||index===layers.length-1;
-    $('backLower').disabled=index<1;
+    $('backRaise').disabled=index<0||index===layers.length-1||!!layers[index]?.baseArt;
+    $('backLower').disabled=index<1||!!layers[index-1]?.baseArt;
     $('backDuplicateLayer').disabled=$('backDeleteLayer').disabled=index<0;groupButtons();
   }
 
@@ -170,6 +191,7 @@
   }
   $('backGroup').onclick=()=>{
     const design=editDesign();if(!design||checked.size<2)return;
+    if(design.layers.some(l=>checked.has(l.id)&&l.locked)){status.textContent='Unlock the selected layers before grouping.';return;}
     const name=prompt('Group name','Group');if(name===null)return;
     const ids=new Set(checked);for(const l of design.layers)if(ids.has(l.id)&&l.groupId)for(const m of backs.groupMembers(design,l))ids.add(m.id);
     remember();const id='G-'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36));
@@ -181,7 +203,7 @@
   $('backPropertiesTab').onclick=()=>{inspectorMode='properties';updateControlsVisibility();};
   $('backEffectsTab').onclick=()=>{inspectorMode='effects';updateControlsVisibility();};
   function alignGroup(axis){
-    const list=members();if(!list.length)return;remember();
+    const list=members();if(!list.length||list.some(l=>l.locked))return;remember();
     const limits=list.map(l=>{const a=l.rotation*Math.PI/180,hx=(Math.abs(Math.cos(a))*l.w+Math.abs(Math.sin(a))*l.h*CH/CW)/2,hy=(Math.abs(Math.sin(a))*l.w*CW/CH+Math.abs(Math.cos(a))*l.h)/2;return axis==='x'?[l.x-hx,l.x+hx]:[l.y-hy,l.y+hy];});
     const delta=50-(Math.min(...limits.map(x=>x[0]))+Math.max(...limits.map(x=>x[1])))/2;
     backs.moveGroup(list,axis==='x'?delta:0,axis==='y'?delta:0);changed();
@@ -217,13 +239,16 @@
     $('backEmptyState').hidden=!!design;
     $('backDuplicate').disabled=$('backDelete').disabled=$('backExportPNG').disabled=$('backPreviewPrint').disabled=!design;
     updateDesignOptions();
+    const baseSelect=$('backBaseAsset'),prior=baseSelect.value;
+    dropDownOptions(baseSelect,[['','Choose artwork'],...state.assets.map(a=>[a.id,a.title||a.originalFilename||a.id])],design?.layers.find(l=>l.baseArt)?.assetId||prior);
+    $('backSetBase').disabled=!design;
     updateActiveStatus();
     $('backStartUpload').hidden=!state.customBack;
     if(design)for(const el of projectFields)putControl(el,design[el.dataset.backField]);
     renderLayers();
     syncLayerControls();
     updateControlsVisibility();
-    queueRender();
+    queueRender();requestAnimationFrame(syncMobile);
   }
 
   function changed() {
@@ -282,7 +307,7 @@
   function moveLayer(step) {
     const layers=editDesign()?.layers;
     const index=layers?.findIndex(layer=>layer.id===selectedId);
-    if(index==null||index<0||!layers[index+step])return;
+    if(index==null||index<0||!layers[index+step]||layers[index].baseArt||layers[index+step].baseArt)return;
     remember();
     [layers[index],layers[index+step]]=[layers[index+step],layers[index]];
     changed();
@@ -322,7 +347,7 @@
     if(event.button!==0||!design||drag)return;
     const point=pointer(event),hit=window.MNC_backHit(design,point.x,point.y);
     selectLayer(hit?.layer.id||'');
-    if(!hit)return;
+    if(!hit||members().some(l=>l.locked))return;
     drag={design,layer:hit.layer,turn:hit.turn,start:point,id:event.pointerId,
       x:hit.layer.x,y:hit.layer.y,original:members().map(layer=>({layer,x:layer.x,y:layer.y})),changed:false};
     preview.setPointerCapture(event.pointerId);
@@ -436,7 +461,7 @@
     const source=editLayer(),layers=editDesign()?.layers;
     if(!source)return;
     remember();
-    const copy={...deep(source),id:uniqueId('L-',layers),groupId:'',groupName:'',x:Math.min(150,source.x+4),y:Math.min(150,source.y+4)};
+    const copy={...deep(source),id:uniqueId('L-',layers),groupId:'',groupName:'',baseArt:false,locked:false,x:Math.min(150,source.x+4),y:Math.min(150,source.y+4)};
     layers.splice(layers.indexOf(source)+1,0,copy);
     selectedId=copy.id;
     changed();
@@ -448,6 +473,24 @@
     const index=layers.indexOf(source);
     layers.splice(index,1);
     selectedId=layers[Math.min(index,layers.length-1)]?.id||'';
+    changed();
+  };
+  function setBase(id,create=false){
+    const asset=state.assets.find(a=>a.id===id);if(!asset){status.textContent='Choose an artwork image first.';return;}
+    if(projectRef!==state)sync();
+    let design=editDesign();if(!design||create){
+      remember();design=backs.newDesign('blank',uniqueId('BACK-',state.backDesigns));design.name=uniqueName(asset.title||'Image back');state.backDesigns.push(design);state.backEditingId=design.id;
+    }else{if(design.layers.some(l=>l.baseArt)&&!confirm('Replace the base image? Other layers remain unchanged.'))return;remember();}
+    const layer=backs.baseLayer(design,id,uniqueId('L-',design.layers));selectedId=layer.id;
+    panel.dataset.mobilePane='controls';status.textContent='Base image ready. Use as shared back when finished.';changed();
+  }
+  $('backSetBase').onclick=()=>setBase($('backBaseAsset').value);
+  $('backNewBase').onclick=()=>setBase($('backBaseAsset').value,true);
+  window.MNC_createImageBack=id=>{tab('backs');setBase(id,true);};
+  nudge.onclick=e=>{
+    const button=e.target.closest('button'),layer=editLayer();if(!button||!layer||layer.locked)return;
+    if(button.dataset.nudge){const list=members();if(list.some(l=>l.locked))return;remember();const [dx,dy]=button.dataset.nudge.split(',').map(Number);backs.moveGroup(list,dx,dy);}
+    else if(button.dataset.size){remember();const factor=button.dataset.size==='1'?1.03:1/1.03;layer.w=clamp(layer.w*factor,1,200);layer.h=clamp(layer.h*factor,1,200);}
     changed();
   };
   editableInputs(projectFields,editDesign,'backField');

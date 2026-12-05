@@ -12,7 +12,7 @@ globalThis.MNC_BACKS = (() => {
     x:50,y:50,w:48,h:34,rotation:0,opacity:1,
     color:'#f0dfba',size:45,font:'serif',align:'center',bold:true,italic:false,
     shape:'rectangle',filled:true,outline:0,outlineColor:'#e6ca96',radius:28,
-    fit:'contain',zoom:1,panX:0,panY:0,flipX:false,flipY:false,groupId:'',groupName:'',shadow:false,shadowColor:'#000000',shadowOpacity:.65,shadowBlur:12,shadowX:5,shadowY:7
+    fit:'contain',zoom:1,panX:0,panY:0,flipX:false,flipY:false,groupId:'',groupName:'',baseArt:false,locked:false,shadow:false,shadowColor:'#000000',shadowOpacity:.65,shadowBlur:12,shadowX:5,shadowY:7
   };
   const layerKinds={image:'Image',text:'Text',shape:'Shape'};
   const colors=['background','backgroundTo','patternColor','borderColor','borderInner'];
@@ -66,7 +66,7 @@ globalThis.MNC_BACKS = (() => {
     const layer=newLayer(value.kind,value.id);
     for(const [key,bounds] of Object.entries(layerLimits))layer[key]=bounded(value[key],layer[key],bounds);
     for(const key of ['name','assetId','text','groupId','groupName'])layer[key]=string(value[key],key==='text'?1000:160);
-    for(const key of ['visible','repeat','bold','italic','filled','flipX','flipY','shadow']){
+    for(const key of ['visible','repeat','bold','italic','filled','flipX','flipY','shadow','baseArt','locked']){
       if(typeof value[key]==='boolean')layer[key]=value[key];
     }
     for(const key of ['color','outlineColor','shadowColor'])layer[key]=color(value[key],layer[key]);
@@ -109,12 +109,19 @@ globalThis.MNC_BACKS = (() => {
       (project.backMode==='designed'&&!project.activeBackDesignId))project.backMode='mnc';
   }
 
+  function baseLayer(design,assetId,id){
+    if(!assetId)throw Error('Choose artwork first.');
+    let layer=design.layers.find(l=>l.kind==='image'&&l.baseArt);
+    if(!layer)layer=newLayer('image',id);
+    Object.assign(layer,{name:'Back base art',assetId,baseArt:true,locked:true,visible:true,repeat:false,groupId:'',groupName:'',x:50,y:50,w:100,h:100,rotation:0,opacity:1,blend:'source-over',fit:'cover',zoom:1,panX:0,panY:0,flipX:false,flipY:false,outline:0,shadow:false});
+    design.layers=design.layers.filter(l=>l!==layer);design.layers.unshift(layer);return layer;
+  }
   function groupMembers(design,layer){return layer?.groupId?design.layers.filter(x=>x.groupId===layer.groupId):layer?[layer]:[];}
   function moveGroup(members,dx,dy){
-    if(!members.length)return;
+    if(!members.length||members.some(l=>l.locked))return;
     dx=Math.max(-50-Math.min(...members.map(x=>x.x)),Math.min(150-Math.max(...members.map(x=>x.x)),dx));
     dy=Math.max(-50-Math.min(...members.map(x=>x.y)),Math.min(150-Math.max(...members.map(x=>x.y)),dy));
     for(const layer of members){layer.x=Math.round((layer.x+dx)*10)/10;layer.y=Math.round((layer.y+dy)*10)/10;}
   }
-  return {newDesign,newLayer,restore,name,layerName,layerKinds,byId,active,groupMembers,moveGroup};
+  return {newDesign,newLayer,restore,name,layerName,layerKinds,byId,active,groupMembers,moveGroup,baseLayer};
 })();

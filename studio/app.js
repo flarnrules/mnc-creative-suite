@@ -757,7 +757,7 @@ function renderLibrary() {
     create.setAttribute('aria-label',request?'Use artwork '+asset.title:'New card with this art');
     create.onclick=()=>request?finishCardArtwork(asset.id):openCardDesigns(asset.id);
     actions.append(create);
-    if(!request)actions.append(use);
+    if(!request){actions.append(use);const back=document.createElement('button');back.type='button';back.textContent='New back from this art';back.onclick=()=>window.MNC_createImageBack?.(asset.id);actions.append(back);}
     info.append(actions);tile.append(thumb,info);grid.append(tile);
   }
 }
@@ -818,6 +818,7 @@ function openNewCard(card) {
   refreshAll();
   tab('studio');
   window.MNC_editCardSection?.('content');
+  if(card.family==='Movie'){const p=$('movieDataCardPanel');if(p)p.open=true;const project=state;const original=card.title;MNC_MOVIE_DATA.refreshPublic().then(()=>{if(state!==project||!state.cards.includes(card)||card.movieData?.source||card.title!==original||!card.movieAutoTitle)return;const row=MNC_MOVIE_DATA.findRecord(card,state);if(row){MNC_MOVIE_DATA.link(card,row,MNC_MOVIE_DATA.library(state).source);persist();if(currentId===card.id)refreshStudio();}}).catch(()=>{});}
   if(!compactWorkspace?.matches){
     $('c_title').focus({preventScroll:true});
     $('c_title').select();
@@ -849,6 +850,11 @@ function createLinkedAssembly(card,{layoutId='h3',position,kind=card.family==='M
 function createCard(assetId,family='Character',profile,options) {
   const card=cardDraft(assetId,family,profile,options);
   card.id=uniqueId(game.role(card)?'MNC-LX':'MNC-P',state.cards);
+  if(family==='Movie'){
+    card.movieAutoTitle=true;
+    if(!MNC_MOVIE_DATA.active(card)&&!options?.designId&&!designFitsFamily(typeDesignPreset(card,profile?.id),card.family))MNC_MOVIE_DATA.applyPreset(card,'scorecard',state);
+    const record=MNC_MOVIE_DATA.findRecord(card,state);if(record)MNC_MOVIE_DATA.link(card,record,MNC_MOVIE_DATA.library(state).source);
+  }
   if(family==='Mega'){
     // New Mega is a complete three-piece group, with the middle selected.
     // Keep the type's chosen visual design; the stock Mega is edge-to-edge.

@@ -63,3 +63,21 @@
 }
 
 .back-layer-row{grid-template-columns:20px minmax(0,1fr) 52px;align-items:center}.back-layer-row>input{margin:0;width:16px;height:16px}.back-mode-tabs{display:flex;gap:6px;margin-bottom:12px}.back-mode-tabs button{flex:1}.back-mode-tabs button[aria-pressed=true]{background:#423b2e;border-color:var(--lime)}.back-group-tools{margin:8px 0}#backEffectsFields h4{margin:12px 0 6px}
+
+.back-mobile-tabs{display:none}.back-base-tools{border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
+@media(max-width:700px){
+  #backWorkspace{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:var(--back-available,76dvh);max-height:var(--back-available,76dvh);gap:6px;overflow:hidden;align-items:stretch}
+  #backWorkspace .back-proof{grid-row:1;position:relative;top:auto;z-index:2;padding:6px;min-height:0}
+  #backWorkspace .back-proof .previewheading,#backWorkspace .back-proof-actions{display:none}
+  #backWorkspace .back-canvas-frame{padding:4px}
+  #backWorkspace #backPreview{width:auto;height:min(30dvh,calc(var(--back-available,76dvh)*.43));min-width:0;max-width:100%;aspect-ratio:5/7;object-fit:contain}
+  #backWorkspace .back-mobile-tabs{display:flex;gap:4px;margin-top:5px}
+  .back-mobile-tabs button{flex:1;min-width:0;font-size:11px;padding:7px 3px}
+  .back-mobile-tabs button[aria-pressed=true]{border-color:#c9b27f;background:#403929}
+  #backWorkspace .back-drafts,#backWorkspace .back-controls{grid-column:1;grid-row:2;min-height:0;overflow:auto;overscroll-behavior:contain;padding:10px}
+  #backWorkspace:not([data-mobile-pane=drafts]) .back-drafts,#backWorkspace[data-mobile-pane=drafts] .back-controls,#backWorkspace[data-mobile-pane=focus] .back-controls{display:none!important}
+  #backWorkspace[data-mobile-pane=focus] #backPreview{height:min(68dvh,calc(var(--back-available,76dvh) - 62px))}
+  #backWorkspace[data-mobile-pane=focus]{grid-template-rows:1fr}
+  #backWorkspace .back-layer-list{max-height:150px}
+  #backWorkspace .back-mode-tabs{position:sticky;top:0;background:#181f29;z-index:1;padding:4px}
+}

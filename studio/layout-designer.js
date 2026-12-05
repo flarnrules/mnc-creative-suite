@@ -1211,7 +1211,7 @@
     if(def.id==='movieAwards')host.append(node('p','One award per line. Jupie and Cult Classic entries receive their own vector symbols.','ld-muted'));
     const show=fields('Display');
     input(show,'Show this block',d.visible.includes(def.id),(c,v)=>m.editDesign(c,x=>{x.visible=m.definitions.filter(a=>a.id===def.id?v:x.visible.includes(a.id)).map(a=>a.id);}),{type:'checkbox',refresh:true});
-    if(def.id==='movieMembers')input(show,'Ratings display',d.memberMode,(c,v)=>m.editDesign(c,x=>{x.memberMode=v;}),{choices:[['table','Compact scores'],['bars','Rating bars']],refresh:true});
+    if(def.id==='movieMembers')input(show,'Ratings display',d.memberMode,(c,v)=>m.editDesign(c,x=>{x.memberMode=v;}),{choices:[['segments','Five-cell filmstrip'],['bars','Continuous rating bars'],['table','Compact scores']],refresh:true});
     typography(fields('Typography'),card,{key:def.id,size:def.size,color:palette(card).ink},true);
     if(def.id==='movieScoreGrid')show.append(node('p','The score cells remain centered internally; use geometry to move and resize the grid.','ld-muted'));
     const style=m.styleBlock(d,def.id),panel=fields('Block appearance');
