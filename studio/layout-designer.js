@@ -119,6 +119,7 @@
   }
 
   function select(id,{scroll=false,view='properties'}={}){
+    movieOverview=false;
     if(selected!==id||mode!==view)maskEditor.cancel();
     selected=id;
     mode=view;
@@ -1126,11 +1127,49 @@
     },{type:'checkbox',refresh:true});
   }
 
+  let movieOverview=false;
+  function movieFields(layer,card){
+    const m=MNC_MOVIE_DATA,d=m.design(card),def=m.definitions.find(x=>x.id===layer.id),v=m.values(card);
+    if(!def||!d)return;
+    const host=fields(typeDraft?'Preview data':'Content · '+def.label);
+    if(!typeDraft){
+      if(def.id==='movieRule'){
+        input(host,'Rule title',card.ruleTitle||'',(c,v)=>editCardFields(c,{ruleTitle:v}),{refresh:true});
+        input(host,'Rule text',card.ruleText||card.effectText||'',(c,v)=>editCardFields(c,{ruleText:v,effectText:v}),{type:'textarea',refresh:true});
+        input(host,'Show rule',card.showPower!==false,(c,v)=>editCardFields(c,{showPower:v}),{type:'checkbox',refresh:true});
+      }else for(const key of def.fields){
+        input(host,m.names[key],v[key],(c,val)=>m.override(c,key,val),{type:m.long.has(key)?'textarea':'text',refresh:true,primary:true});
+        if(Object.hasOwn(card.movieData?.overrides||{},key))action(host,'Restore database '+m.names[key],()=>change(c=>m.resetField(c,key),{sync:true}));
+      }
+    }else host.append(node('p','Data is preview-only in a reusable design; use the card inspector to set episode values.','ld-muted'));
+    if(def.id==='movieAwards')host.append(node('p','One award per line. Jupie and Cult Classic entries receive their own vector symbols.','ld-muted'));
+    const show=fields('Display');
+    input(show,'Show this block',d.visible.includes(def.id),(c,v)=>m.editDesign(c,x=>{x.visible=m.definitions.filter(a=>a.id===def.id?v:x.visible.includes(a.id)).map(a=>a.id);}),{type:'checkbox',refresh:true});
+    if(def.id==='movieMembers')input(show,'Ratings display',d.memberMode,(c,v)=>m.editDesign(c,x=>{x.memberMode=v;}),{choices:[['table','Compact scores'],['bars','Rating bars']],refresh:true});
+    typography(fields('Typography'),card,{key:def.id,size:def.size,color:palette(card).ink},true);
+    const style=m.styleBlock(d,def.id),panel=fields('Block appearance');
+    const set=(c,k,v)=>m.editDesign(c,x=>{x.blocks[def.id]={...m.styleBlock(x,def.id),[k]:v};});
+    input(panel,'Heading',style.heading,(c,v)=>set(c,'heading',v),{type:'checkbox',refresh:true});
+    input(panel,'Background',style.background||'#101820',(c,v)=>set(c,'background',v),{type:'color',live:true});
+    action(panel,'Transparent background',()=>change(c=>set(c,'background',''),{sync:true}));
+    input(panel,'Background opacity',style.opacity,(c,v)=>set(c,'opacity',v),{type:'range',min:0,max:1,step:.01,live:true});
+    input(panel,'Border color',style.border||'#b9aa80',(c,v)=>set(c,'border',v),{type:'color',live:true});
+    input(panel,'Border width',style.width,(c,v)=>{set(c,'width',v||0);if(!m.styleBlock(m.design(c),def.id).border)set(c,'border','#b9aa80');},{type:'number',min:0,max:12});
+    input(panel,'Padding',style.padding,(c,v)=>set(c,'padding',v||0),{type:'number',min:0,max:25});
+    geometryFields(layer);
+    action(fields('Movie Data'),'All movie data blocks',()=>{movieOverview=true;renderInspector();});
+  }
   function renderInspector(){
     const layer=currentLayer(),card=current();
     inspector.replaceChildren();
     $('ldLayerTitle').textContent=layer?.label||'Properties';
     inspector.scrollTop=0;
+    if(movieOverview&&card?.family==='Movie'&&!editingSharedFooter()){
+      $('ldLayerTitle').textContent='Movie Data';
+      for(const id of ['ldFillTab','ldMaskTab','ldEffectsTab'])$(id).hidden=true;
+      $('ldPropertiesTab').hidden=false;$('ldPropertiesTab').setAttribute('aria-pressed','true');
+      MNC_MOVIE_DATA.renderPanel(inspector,card,{mutate:fn=>change(fn,{sync:true}),refresh:()=>renderInspector(),preview:!!typeDraft,openLayer:id=>editLayer(id,{scroll:true})});return;
+    }
     if(!layer||!card)return;
     if(!typeDraft){const host=node('div');inspector.append(host);window.MNC_ASSEMBLY_UI?.editLinks(host,card,layer,()=>{repaint(true);});}
     if(editingSharedFooter()){sharedFooterFields(layer,card);return;}
@@ -1172,6 +1211,7 @@
     $('ldGradientQuick').setAttribute('aria-pressed',String(mode==='fill'));
     if(mode==='fill'){fillInspector.render(layer,card);return;}
     if(mode==='effects'){effectFields(layer,card);return;}
+    if(MNC_MOVIE_DATA.definitions.some(d=>d.id===layer.id)){movieFields(layer,card);return;}
     if(mode==='mask'){
       if(border)borderMaskFields(card);
       else maskEditor.render(fields('Artwork cutout'));
@@ -1382,6 +1422,8 @@
     const reusable=typeDraft?.kind==='design',shared=editingSharedFooter();
     $('layoutDesigner').dataset.editingFooter=String(shared);
     $('ldSetup').hidden=setup.hidden=shared;
+    $('ldMovieDataQuick').hidden=card?.family!=='Movie'||shared;
+    if(!same||shared)movieOverview=false;
     const character=editingCharacterFooter();
     $('ldTitle').textContent=character?'Edit Character footer':shared?'Edit shared footer':reusable?'Edit reusable design':typeDraft?'Edit type default':'Layout Designer';
     $('ldEditScope').textContent=character?'Editing a draft · save updates linked Character cards.':shared?'Editing a draft · save updates linked cards.':reusable?typeDraft.name+' · Choose where to use it when you save.':
@@ -1543,6 +1585,8 @@
     $(id).onclick=()=>select(selected,{view});
   }
   $('ldArtQuick').onclick=()=>editLayer('art',{scroll:true});
+  window.MNC_openMovieData=()=>{if(current()?.family!=='Movie'||editingSharedFooter())return;movieOverview=true;mode='properties';showPane('edit');renderInspector();};
+  $('ldMovieDataQuick').onclick=window.MNC_openMovieData;
   $('ldFooterQuick').onclick=()=>{
     const id=footerParts.includes(selected)?selected:layers.some(layer=>layer.id==='setBadge')?'setBadge':footerParts.find(key=>layers.some(layer=>layer.id===key));
     if(id)editLayer(id,{scroll:true});

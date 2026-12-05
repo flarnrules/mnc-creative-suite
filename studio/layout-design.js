@@ -10,6 +10,16 @@ globalThis.MNC_LAYOUT = (() => {
     quote:'Quote', copyRule:'Content divider', footerPanel:'Footer panel', footerBacking:'Footer background & border', footerRarity:'Rarity symbol', setBadge:'Set Badge', badgeRarity:'Badge rarity', badgeIcon:'Badge set symbol', badgeCode:'Badge abbreviation', badgeNumber:'Card number', footerLine:'Footer divider',
     artist:'Credits & source', footer:'Set Abbrev', setIcon:'Set Symbol', number:'Card number',
     foilImprint:'Foil pattern imprint',
+    movieFilm:'Film details',
+    movieEpisode:'Episode information',
+    movieAverage:'MNC average score',
+    movieExternal:'External scores',
+    movieMembers:'Individual member ratings',
+    movieAnalytics:'Score analytics',
+    movieUnit:'Rating unit',
+    movieAwards:'Awards & recognition',
+    movieTrivia:'Trivia',
+    movieRule:'Movie special rule',
     episodeBadge:'Cassette badge', symbols:'Legacy symbols', stats:'Legacy stats'
   };
   const geometryKeys=['x','y','w','h'];

@@ -924,6 +924,8 @@ function refreshStudio(){
   if(switched)$('presetStatus').textContent='';
   for(const id of ['cloneCard','saveCardPNG','openCardView','cardEditLayout','cardOpenFoil'])$(id).disabled=!c;
   pane.hidden=$('cardPreview').hidden=!c;
+  const moviePanel=$('movieDataCardPanel');
+  if(moviePanel){moviePanel.hidden=c?.family!=='Movie';if(c?.family==='Movie')MNC_MOVIE_DATA.renderPanel($('movieDataCardBody'),c,{mutate:fn=>{fn(c);persist();refreshStudio();},refresh:()=>refreshStudio(),openLayout:()=>{tab('layoutDesigner');window.MNC_openMovieData?.();}});}
   $('cardPreviewEmpty').hidden=!!c;
   renderCardList();
   setPreviewTitle(c);

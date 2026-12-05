@@ -39,7 +39,17 @@ globalThis.MNC_FRONT = (() => {
     edition: ['Collection / edition / card number','footer',17],
     number: ['Card number','number',36],
     source: ['Episode / picker (previous layout)','footer',15],
-    rarityGlyph: ['Rarity glyph','type',28]
+    rarityGlyph: ['Rarity glyph','type',28],
+    movieFilm: ['Film details','rule',19],
+    movieEpisode: ['Episode information','rule',18],
+    movieAverage: ['MNC average score','rule',35],
+    movieExternal: ['External scores','rule',18],
+    movieMembers: ['Individual member ratings','rule',17],
+    movieAnalytics: ['Score analytics','rule',17],
+    movieUnit: ['Rating unit','rule',18],
+    movieAwards: ['Awards & recognition','rule',19],
+    movieTrivia: ['Trivia','rule',17],
+    movieRule: ['Movie special rule','rule',18]
   };
   const defaults = {
     game:{plateWidth:656,plateHeight:62,plateStrokeWidth:1,creditMode:'byline'},
@@ -146,6 +156,7 @@ globalThis.MNC_FRONT = (() => {
     }
     const next={offsets,text};
     if(value?.footerTreatment)next.footerTreatment=footerTreatment(value.footerTreatment);
+    const movieDataDesign=globalThis.MNC_MOVIE_DATA?.normalizeDesign(value?.movieDataDesign);if(movieDataDesign)next.movieDataDesign=movieDataDesign;
     if (['stacked','line','byline','hidden'].includes(value?.creditMode)) next.creditMode=value.creditMode;
     if (['left','center','right'].includes(value?.creditAlign)) next.creditAlign=value.creditAlign;
     if (typeof value?.creditLabel==='string') next.creditLabel=value.creditLabel.slice(0,32);

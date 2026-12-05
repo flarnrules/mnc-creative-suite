@@ -106,12 +106,14 @@
    const creditTop=front.attributionBox(c,{x:57,y:1008}).y;
    const divider=front.characterDivider(c,{x:57,y:1008});
    const footerTop=divider?.rect.y??Math.min(967+footer.y,creditTop-8);
-   scene.add('copyRule',{x:52,y:contentTop-18,w:644,h:6},ctx=>{
+   const movieData=MNC_MOVIE_DATA.active(c);
+   if(!movieData)scene.add('copyRule',{x:52,y:contentTop-18,w:644,h:6},ctx=>{
      ctx.strokeStyle=trim;ctx.globalAlpha=.62;ctx.lineWidth=2;
      ctx.beginPath();ctx.moveTo(52,contentTop-18);ctx.lineTo(696,contentTop-18);ctx.stroke();
    });
    const paper={ink,quiet:ink};
-   window.MNC_addContentLayers(scene,ctx,c,content(ctx,c,paper),paper);
+   if(movieData){const plateRect=design.geometry(c,'plate',nameBox);MNC_MOVIE_DATA.addLayers(scene,ctx,c,{start:plateRect.y+plateRect.h+9,end:footerTop-8,ink,quiet:accent});}
+   else window.MNC_addContentLayers(scene,ctx,c,content(ctx,c,paper),paper);
    const panel={x:43+footer.x,y:footerTop,w:664,h:1024+footer.y-footerTop};
    if(!front.addFooterBacking(scene,c))scene.add('footerPanel',panel,ctx=>{ctx.fillStyle=footerColor;ctx.fillRect(panel.x,panel.y,panel.w,panel.h);});
    if(divider)front.addFooterDivider(scene,c,{...divider,color:trim});
