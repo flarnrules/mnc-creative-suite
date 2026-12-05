@@ -1,7 +1,3 @@
-# v0.10.06 — Movie Scorecard and custom groups
+# v0.10.06 — Movie Scorecard, custom groups and public MNC data
 
-- Movie group headings follow typography alignment and can be renamed.
-- Up to eight custom groups per layout, with selectable existing database fields, optional field labels, independent typography and geometry.
-- Third opt-in Movie Scorecard starter: two primary scores and four external score tiles.
-- Movie symbols block: recorded Jupie, Cult Classic, other award marks and film-link key; visibility controls. The key is informational, not an automatic gameplay effect.
-- Existing Collector/Archive layouts retained. No changes to Jupie gameplay rules or private database publication.
+Movie group headings follow text alignment and support custom names. Eight custom groups with selectable database fields and independent geometry and typography. Optional Movie Scorecard layout with two main scores and four rating tiles, plus configurable movie symbol group (Jupie telescope, Cult Classic star, other award diamond, film-link key). Public MNC database v2 is loaded when opening Movie Data; private workbook/imported values take priority, and the public archive fills missing fields for matching film/episode/year. Public crew, principal cast, recorded scores and episode records are available without importing a private workbook. Explicit refresh and link update snapshots; manual overrides remain. Existing layouts retained until changed. No gameplay effect is added or enforced for Jupies; no private data is published. Public database snapshot is dated August 2026; workbook supplies later or missing data.
