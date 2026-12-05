@@ -1299,7 +1299,7 @@
       return;
     }
     if(dedicatedFooter(layer,card)){badgeElementFields(layer,card);return;}
-    if(footerParts.includes(layer.id)&&!front.usesSharedFooter(card)){
+    if(layer.id!=='artist'&&footerParts.includes(layer.id)&&!front.usesSharedFooter(card)){
       if(front.hasAlignedFooter(card))footerTreatmentFields(card);
       const host=fields(typeDraft?'Footer for this design':'Footer for this card');
       if(card.family==='Character'&&front.footerMode(card)!=='character'){
@@ -1314,7 +1314,11 @@
     else switch(layer.id){
       case 'art': artFields(card);break;
       case 'plate': plateFields(card);break;
-      case 'artist': creditFields(card);if(front.values(card).creditLayout?.enabled)compactCreditFields(layer,card);break;
+      case 'artist': {
+        creditFields(card);if(front.values(card).creditLayout?.enabled)compactCreditFields(layer,card);
+        if(!typeDraft){const host=fields('Footer design scope');if(front.usesSharedFooter(card))action(host,'Edit project footer default',()=>window.MNC_editSharedFooter(MNC_TYPE_DESIGN.idFor(card),'artist',card));else{action(host,'Link to project footer default',()=>change(c=>front.setFooterMode(c,'shared'),{sync:true}));if(card.family==='Character')action(host,'Link to Character footer default',()=>change(c=>front.setFooterMode(c,'character'),{sync:true}));}}
+        break;
+      }
       case 'match': matchFields(card);break;
       case 'cornerIcon':
       case 'setIcon': symbolFields(layer,card);break;
