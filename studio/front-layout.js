@@ -85,7 +85,7 @@ globalThis.MNC_FRONT = (() => {
     card?.collectionFooterMode==='shared'?'shared':'custom';
   const usesSharedFooter=card=>footerMode(card)!=='custom';
   const footerLayers=mode=>mode==='character'?characterFooterLayers:sharedFooterLayers;
-  const isSharedFooterLayer=(card,id)=>usesSharedFooter(card)&&footerLayers(footerMode(card)).includes(id)&&(id!=='artist'||footerSettingsFor(state,footerMode(card))?.creditLayout?.enabled===true);
+  const isSharedFooterLayer=(card,id)=>usesSharedFooter(card)&&footerLayers(footerMode(card)).includes(id)&&(id!=='artist'||footerSettingsFor(state,footerMode(card))?.creditLayout?.enabled===true||(card.family==='Movie'&&footerTreatment(footerSettingsFor(state,footerMode(card))?.treatment).badgeMode==='badge'));
   const footerSettingsFor=(project,mode)=>mode==='character'?project.characterFooter:project.sharedFooter;
   const cornerFooter={codeSize:23,numberSize:19,markSize:42};
   const characterCorner={codeSize:30,numberSize:21,markSize:52};
@@ -153,6 +153,11 @@ globalThis.MNC_FRONT = (() => {
     const layout={footerPosition:promo?'center':'right',printEdition:!promo,numberFormat:'fraction',numberBadge:'none',
       ...defaults[standard?'standard':'game'],...options};
     if(standard&&card.nameplate==='outline'&&options.plateStrokeWidth===undefined)layout.plateStrokeWidth=4;
+    // Existing Movie cards may predate compact credit settings. Center the
+    // complete credit stack against the set badge, not its old bottom baseline.
+    if(card.family==='Movie'&&hasAlignedFooter(card,layout)&&badgeActive(layout)){
+      layout.creditLayout=creditLayoutSettings({...layout.creditLayout,enabled:true,verticalAlign:'center'});
+    }
     layout.typeIcon=typeIconSize(card);
     return layout;
   }
@@ -629,27 +634,18 @@ globalThis.MNC_FRONT = (() => {
   }
   const badgeActive=layout=>layout.footerTreatment?.badgeMode==='badge';
   function badgeBase(layout){
-    const t=footerTreatment(layout.footerTreatment),size=t.badgeSize;
-    const width=t.badgeSplitCode?size:Math.min(192,size*1.5);
-    return {x:CW-42-width,y:1002-size,w:width,h:size};
+    const size=footerTreatment(layout.footerTreatment).badgeSize;
+    return {x:CW-42-size,y:1002-size,w:size,h:size};
   }
   function badgeBoxes(card,layout){
     const t=footerTreatment(layout.footerTreatment),b=MNC_LAYOUT.geometry(card,'setBadge',badgeBase(layout));
     const halfW=b.w/2,halfH=b.h/2,pad=Math.min(t.badgePadding,halfW*.2,halfH*.2);
-    const box=(cx,cy,size,maxW=halfW-2*pad,maxH=halfH-2*pad)=>{
-      const s=Math.max(0,Math.min(size,maxW,maxH));return {x:cx-s/2,y:cy-s/2,w:s,h:s};
-    };
+    const box=(cx,cy,size)=>{const s=Math.max(0,Math.min(size,halfW-2*pad,halfH-2*pad));return {x:cx-s/2,y:cy-s/2,w:s,h:s};};
     const numberW=200,numberH=Math.max(4,t.badgeNumberSize*1.35);
-    const number={x:(CW-numberW)/2,y:b.y+b.h/2-numberH/2,w:numberW,h:numberH};
-    if(t.badgeSplitCode)return {setBadge:b,badgeRarity:box(b.x+halfW/2,b.y+halfH/2,t.badgeRaritySize),
+    return {setBadge:b,badgeRarity:box(b.x+halfW/2,b.y+halfH/2,t.badgeRaritySize),
       badgeIcon:box(b.x+halfW*1.5,b.y+halfH/2,t.badgeIconSize),
-      badgeCode:{x:b.x+pad,y:b.y+halfH+pad,w:Math.max(4,b.w-2*pad),h:Math.max(4,halfH-2*pad)},badgeNumber:number};
-    const split=b.x+b.w*.43,rightW=b.x+b.w-split,codeH=b.h*.49;
-    const mark=box(b.x+b.w*.215,b.y+b.h/2,t.badgeIconSize,split-b.x-2*pad,b.h-2*pad);
-    const rarityY=t.rarityVisible?b.y+b.h*.73:b.y+b.h/2;
-    const rarity=box(split+rightW/2,rarityY,t.badgeRaritySize,rightW-2*pad,b.h*.48-2*pad);
-    return {setBadge:b,badgeIcon:mark,badgeRarity:rarity,
-      badgeCode:{x:split+pad,y:b.y+pad,w:Math.max(4,rightW-2*pad),h:Math.max(4,(t.rarityVisible?codeH:b.h)-2*pad)},badgeNumber:number};
+      badgeCode:{x:b.x+pad,y:b.y+halfH+pad,w:Math.max(4,b.w-2*pad),h:Math.max(4,halfH-2*pad)},
+      badgeNumber:{x:(CW-numberW)/2,y:b.y+b.h/2-numberH/2,w:numberW,h:numberH}};
   }
   function addSetBadge(scene,ctx,c,layout,parts,{ink,glyphColor}){
     const t=footerTreatment(layout.footerTreatment),boxes=badgeBoxes(c,layout),base=badgeBase(layout);
@@ -663,16 +659,8 @@ globalThis.MNC_FRONT = (() => {
       if(t.badgeDividers){
         paint.save();paint.strokeStyle=stroke;paint.lineWidth=Math.max(.8,t.badgeStrokeWidth*.75);
         const mx=rect.x+rect.w/2,my=rect.y+rect.h/2;
-        paint.beginPath();
-        if(t.badgeSplitCode){
-          paint.moveTo(rect.x,my);paint.lineTo(rect.x+rect.w,my);
-          paint.moveTo(mx,rect.y);paint.lineTo(mx,rect.y+rect.h);
-        }else{
-          const split=rect.x+rect.w*.43;
-          paint.moveTo(split,rect.y);paint.lineTo(split,rect.y+rect.h);
-          if(t.rarityVisible){const lineY=rect.y+rect.h*.49;paint.moveTo(split,lineY);paint.lineTo(rect.x+rect.w,lineY);}
-        }
-        paint.stroke();paint.restore();
+        paint.beginPath();paint.moveTo(rect.x,my);paint.lineTo(rect.x+rect.w,my);
+        paint.moveTo(mx,rect.y);paint.lineTo(mx,t.badgeSplitCode?rect.y+rect.h:my);paint.stroke();paint.restore();
       }
     },{hit:'edge',adjustBox:true});
     const kind=rarityKind(c.rarity);
