@@ -421,7 +421,7 @@ globalThis.MNC_FRONT = (() => {
     if(!cfg?.enabled)return null;
     // Use the actual badge rectangle as the common vertical reference. No dependency on the divider or credit bounds.
     const badge=badgeActive(layout)?MNC_LAYOUT.geometry(c,'setBadge',badgeBase(layout)):{y:917,h:86};
-    return {x:54,y:badge.y,w:cfg.width,h:badge.h};
+    return {x:42,y:badge.y,w:cfg.width,h:badge.h};
   }
   function attributionBox(c,at) {
     const compact=compactCreditBox(c);if(compact)return compact;
@@ -538,7 +538,7 @@ globalThis.MNC_FRONT = (() => {
   function characterDivider(card,creditAt){
     const layout=values(card);
     if(!hasCharacterFooter(card,layout)&&!(hasAlignedFooter(card,layout)&&badgeActive(layout)))return null;
-    const base={x:43,y:917,w:664,h:6};
+    const base={x:42,y:917,w:CW-84,h:6};
     const rect=MNC_LAYOUT.geometry(card,'footerLine',base);
     const tops=badgeActive(layout)?[MNC_LAYOUT.geometry(card,'setBadge',badgeBase(layout)).y]:['footer','number','setIcon'].map(id=>MNC_LAYOUT.geometry(card,id,alignedBox(card,layout,id)).y);
     const credit=MNC_LAYOUT.geometry(card,'artist',attributionBox(card,creditAt));
@@ -629,22 +629,27 @@ globalThis.MNC_FRONT = (() => {
   }
   const badgeActive=layout=>layout.footerTreatment?.badgeMode==='badge';
   function badgeBase(layout){
-    const size=footerTreatment(layout.footerTreatment).badgeSize;
-    return {x:708-size,y:(layout.creditLayout?.enabled?1002:1008)-size,w:size,h:size};
+    const t=footerTreatment(layout.footerTreatment),size=t.badgeSize;
+    const width=t.badgeSplitCode?size:Math.min(192,size*1.5);
+    return {x:CW-42-width,y:1002-size,w:width,h:size};
   }
   function badgeBoxes(card,layout){
     const t=footerTreatment(layout.footerTreatment),b=MNC_LAYOUT.geometry(card,'setBadge',badgeBase(layout));
     const halfW=b.w/2,halfH=b.h/2,pad=Math.min(t.badgePadding,halfW*.2,halfH*.2);
-    const box=(cx,cy,size)=>{const s=Math.max(0,Math.min(size,halfW-2*pad,halfH-2*pad));return {x:cx-s/2,y:cy-s/2,w:s,h:s};};
-    const compact=layout.creditLayout?.enabled===true;
-    const numberW=compact?200:260,numberH=Math.max(4,t.badgeNumberSize*1.35);
-    const divider=characterDivider(card,card.template==='Standard'?{x:57,y:1008}:undefined);
-    const bottom=CH-42,top=Math.min(bottom,divider?divider.rect.y+divider.rect.h:916);
-    const middle=compact?b.y+b.h/2:(top+bottom)/2;
-    return {setBadge:b,badgeRarity:box(b.x+halfW/2,b.y+halfH/2,t.badgeRaritySize),
+    const box=(cx,cy,size,maxW=halfW-2*pad,maxH=halfH-2*pad)=>{
+      const s=Math.max(0,Math.min(size,maxW,maxH));return {x:cx-s/2,y:cy-s/2,w:s,h:s};
+    };
+    const numberW=200,numberH=Math.max(4,t.badgeNumberSize*1.35);
+    const number={x:(CW-numberW)/2,y:b.y+b.h/2-numberH/2,w:numberW,h:numberH};
+    if(t.badgeSplitCode)return {setBadge:b,badgeRarity:box(b.x+halfW/2,b.y+halfH/2,t.badgeRaritySize),
       badgeIcon:box(b.x+halfW*1.5,b.y+halfH/2,t.badgeIconSize),
-      badgeCode:{x:b.x+pad,y:b.y+halfH+pad,w:Math.max(4,b.w-2*pad),h:Math.max(4,halfH-2*pad)},
-      badgeNumber:{x:(CW-numberW)/2,y:middle-numberH/2,w:numberW,h:numberH}};
+      badgeCode:{x:b.x+pad,y:b.y+halfH+pad,w:Math.max(4,b.w-2*pad),h:Math.max(4,halfH-2*pad)},badgeNumber:number};
+    const split=b.x+b.w*.43,rightW=b.x+b.w-split,codeH=b.h*.49;
+    const mark=box(b.x+b.w*.215,b.y+b.h/2,t.badgeIconSize,split-b.x-2*pad,b.h-2*pad);
+    const rarityY=t.rarityVisible?b.y+b.h*.73:b.y+b.h/2;
+    const rarity=box(split+rightW/2,rarityY,t.badgeRaritySize,rightW-2*pad,b.h*.48-2*pad);
+    return {setBadge:b,badgeIcon:mark,badgeRarity:rarity,
+      badgeCode:{x:split+pad,y:b.y+pad,w:Math.max(4,rightW-2*pad),h:Math.max(4,(t.rarityVisible?codeH:b.h)-2*pad)},badgeNumber:number};
   }
   function addSetBadge(scene,ctx,c,layout,parts,{ink,glyphColor}){
     const t=footerTreatment(layout.footerTreatment),boxes=badgeBoxes(c,layout),base=badgeBase(layout);
@@ -658,8 +663,16 @@ globalThis.MNC_FRONT = (() => {
       if(t.badgeDividers){
         paint.save();paint.strokeStyle=stroke;paint.lineWidth=Math.max(.8,t.badgeStrokeWidth*.75);
         const mx=rect.x+rect.w/2,my=rect.y+rect.h/2;
-        paint.beginPath();paint.moveTo(rect.x,my);paint.lineTo(rect.x+rect.w,my);
-        paint.moveTo(mx,rect.y);paint.lineTo(mx,t.badgeSplitCode?rect.y+rect.h:my);paint.stroke();paint.restore();
+        paint.beginPath();
+        if(t.badgeSplitCode){
+          paint.moveTo(rect.x,my);paint.lineTo(rect.x+rect.w,my);
+          paint.moveTo(mx,rect.y);paint.lineTo(mx,rect.y+rect.h);
+        }else{
+          const split=rect.x+rect.w*.43;
+          paint.moveTo(split,rect.y);paint.lineTo(split,rect.y+rect.h);
+          if(t.rarityVisible){const lineY=rect.y+rect.h*.49;paint.moveTo(split,lineY);paint.lineTo(rect.x+rect.w,lineY);}
+        }
+        paint.stroke();paint.restore();
       }
     },{hit:'edge',adjustBox:true});
     const kind=rarityKind(c.rarity);
@@ -674,7 +687,7 @@ globalThis.MNC_FRONT = (() => {
       const spec=style(c,key,{size,weight:700,family:'Georgia, serif',color:ink,align:'center'});
       const alignment=id==='badgeNumber'?t.badgeNumberAlign:t.badgeCodeAlign;
       scene.add(id,boxes[id],(paint,rect)=>{
-        paint.font=`${spec.italic?'italic ':''}${spec.weight} ${size}px ${spec.family}`;paint.fillStyle=color(rect,ink,layout.text?.[key]?.color);
+        paint.font=`${spec.italic?'italic ':''}${spec.weight} ${Math.min(size,rect.h*.82)}px ${spec.family}`;paint.fillStyle=color(rect,ink,layout.text?.[key]?.color);
         paint.textAlign=alignment;paint.textBaseline='middle';
         if(id==='badgeCode'&&t.badgeSplitCode&&/^[A-Za-z]+\d+$/.test(value)){
           const [,left,right]=value.match(/^([A-Za-z]+)(\d+)$/);
