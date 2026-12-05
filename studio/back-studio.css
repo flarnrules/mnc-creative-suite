@@ -61,3 +61,5 @@
   .back-proof {position:static;}
   #backPreview {width:min(100%,340px);}
 }
+
+.back-layer-row{grid-template-columns:20px minmax(0,1fr) 52px;align-items:center}.back-layer-row>input{margin:0;width:16px;height:16px}.back-mode-tabs{display:flex;gap:6px;margin-bottom:12px}.back-mode-tabs button{flex:1}.back-mode-tabs button[aria-pressed=true]{background:#423b2e;border-color:var(--lime)}.back-group-tools{margin:8px 0}#backEffectsFields h4{margin:12px 0 6px}

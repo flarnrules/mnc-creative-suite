@@ -2,8 +2,8 @@
 
 globalThis.MNC_SET_PLAN = (() => {
   const definitions = [
-    {id:'critic',name:'Critics',family:'Critic',target:9,glyph:'🎤',choices:['🎤','📰','🗣','💬']},
     {id:'movie',name:'Films',family:'Movie',target:9,glyph:'🎞',choices:['🎞','🎥','🎬']},
+    {id:'critic',name:'Critics',family:'Critic',target:9,glyph:'🎤',choices:['🎤','📰','🗣','💬']},
     {id:'hero',name:'Heroes',family:'Character',category:'Hero',target:11,glyph:'⚔',choices:['⚔','🛡']},
     {id:'villain',name:'Villains',family:'Character',category:'Villain',target:11,glyph:'🦹',choices:['🦹','☠','😈','👹','🎯'],builtin:'villain'},
     {id:'monster',name:'Monsters',family:'Character',category:'Creature',type:'Monster',target:3,glyph:'👾',choices:['👾','👹'],builtin:'monster'},
@@ -12,11 +12,11 @@ globalThis.MNC_SET_PLAN = (() => {
     {id:'alien',name:'Aliens',family:'Character',category:'Creature',type:'Alien',target:3,glyph:'👽',choices:['👽','🛸'],builtin:'alien'},
     {id:'redshirt',name:'Redshirts',family:'Character',category:'Redshirt',target:12,glyph:'☠',choices:['☠','👕'],builtin:'redshirt'},
     {id:'sidekick',name:'Sidekicks',family:'Character',category:'Sidekick',target:11,glyph:'🤝',choices:['🤝','🧑'],builtin:'sidekick'},
+    {id:'mega',name:'Mega cards',family:'Mega',target:0,glyph:'▥',choices:['▥','✶','⚡','🧩']},
     {id:'meme',name:'Meme items',family:'Item',subtype:'Meme',target:7,glyph:'🗣',choices:['🗣','😂','💬']},
     {id:'weapon',name:'Weapon items',family:'Item',subtype:'Weapon',target:7,glyph:'🗡',choices:['🗡','💣','⚔']},
     {id:'shield',name:'Shield items',family:'Item',subtype:'Shield',target:7,glyph:'🛡',choices:['🛡','🪞']},
     {id:'other',name:'Other items',family:'Item',subtype:'Other',target:4,glyph:'◆',choices:['◆','🏆','🪞']},
-    {id:'mega',name:'Mega cards',family:'Mega',target:0,glyph:'▥',choices:['▥','✶','⚡','🧩']},
     {id:'jupie',name:'Jupie awards',family:'Jupie Award',target:0,glyph:'🏆',choices:['🏆','★','🏅']}
   ];
   const auxiliaries = [
@@ -68,7 +68,7 @@ globalThis.MNC_SET_PLAN = (() => {
   function restore(project) {
     const previous=project.setPlan;
     if(!previous||previous.version!==1){project.setPlan=fresh(project);return;}
-    const groups=definitions.map(group=>{
+    const groups=[...definitions].sort((a,b)=>{const ai=previous.groups?.findIndex(g=>g.id===a.id)??-1,bi=previous.groups?.findIndex(g=>g.id===b.id)??-1;return (ai<0?999:ai)-(bi<0?999:bi);}).map(group=>{
       const prior=previous.groups?.find(entry=>entry.id===group.id)||{};
       const target=count(prior.target,group.target);
       const seen=new Set();

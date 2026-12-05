@@ -12,7 +12,7 @@ globalThis.MNC_BACKS = (() => {
     x:50,y:50,w:48,h:34,rotation:0,opacity:1,
     color:'#f0dfba',size:45,font:'serif',align:'center',bold:true,italic:false,
     shape:'rectangle',filled:true,outline:0,outlineColor:'#e6ca96',radius:28,
-    fit:'contain',zoom:1,panX:0,panY:0,flipX:false,flipY:false
+    fit:'contain',zoom:1,panX:0,panY:0,flipX:false,flipY:false,groupId:'',groupName:'',shadow:false,shadowColor:'#000000',shadowOpacity:.65,shadowBlur:12,shadowX:5,shadowY:7
   };
   const layerKinds={image:'Image',text:'Text',shape:'Shape'};
   const colors=['background','backgroundTo','patternColor','borderColor','borderInner'];
@@ -22,7 +22,7 @@ globalThis.MNC_BACKS = (() => {
   };
   const layerLimits={
     x:[-50,150],y:[-50,150],w:[1,200],h:[1,200],rotation:[-180,180],opacity:[0,1],
-    size:[8,230],outline:[0,40],radius:[0,125],zoom:[1,4],panX:[-1,1],panY:[-1,1]
+    size:[8,230],outline:[0,40],radius:[0,125],zoom:[1,4],panX:[-1,1],panY:[-1,1],shadowOpacity:[0,1],shadowBlur:[0,80],shadowX:[-100,100],shadowY:[-100,100]
   };
   const validId=id=>typeof id==='string'&&id.length>0&&id.length<=100;
   const bounded=(value,fallback,[min,max])=>typeof value==='number'&&Number.isFinite(value)?Math.max(min,Math.min(max,value)):fallback;
@@ -65,11 +65,11 @@ globalThis.MNC_BACKS = (() => {
   function normalizeLayer(value) {
     const layer=newLayer(value.kind,value.id);
     for(const [key,bounds] of Object.entries(layerLimits))layer[key]=bounded(value[key],layer[key],bounds);
-    for(const key of ['name','assetId','text'])layer[key]=string(value[key],key==='text'?1000:160);
-    for(const key of ['visible','repeat','bold','italic','filled','flipX','flipY']){
+    for(const key of ['name','assetId','text','groupId','groupName'])layer[key]=string(value[key],key==='text'?1000:160);
+    for(const key of ['visible','repeat','bold','italic','filled','flipX','flipY','shadow']){
       if(typeof value[key]==='boolean')layer[key]=value[key];
     }
-    for(const key of ['color','outlineColor'])layer[key]=color(value[key],layer[key]);
+    for(const key of ['color','outlineColor','shadowColor'])layer[key]=color(value[key],layer[key]);
     layer.font=pick(value.font,['system','sans','serif','mono'],layer.font);
     layer.align=pick(value.align,['left','center','right'],layer.align);
     layer.shape=pick(value.shape,['rectangle','rounded','ellipse','diamond'],layer.shape);
@@ -109,5 +109,12 @@ globalThis.MNC_BACKS = (() => {
       (project.backMode==='designed'&&!project.activeBackDesignId))project.backMode='mnc';
   }
 
-  return {newDesign,newLayer,restore,name,layerName,layerKinds,byId,active};
+  function groupMembers(design,layer){return layer?.groupId?design.layers.filter(x=>x.groupId===layer.groupId):layer?[layer]:[];}
+  function moveGroup(members,dx,dy){
+    if(!members.length)return;
+    dx=Math.max(-50-Math.min(...members.map(x=>x.x)),Math.min(150-Math.max(...members.map(x=>x.x)),dx));
+    dy=Math.max(-50-Math.min(...members.map(x=>x.y)),Math.min(150-Math.max(...members.map(x=>x.y)),dy));
+    for(const layer of members){layer.x=Math.round((layer.x+dx)*10)/10;layer.y=Math.round((layer.y+dy)*10)/10;}
+  }
+  return {newDesign,newLayer,restore,name,layerName,layerKinds,byId,active,groupMembers,moveGroup};
 })();

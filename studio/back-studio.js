@@ -2,12 +2,25 @@
 
 (() => {
   const backs=window.MNC_BACKS,preview=$('backPreview'),panel=$('backWorkspace');
+  // Reuse original input controls; new effects inputs share the existing undo and autosave flow.
+  const editor=$('backLayerEditor'),props=document.createElement('div'),effects=document.createElement('div'),tabs=document.createElement('div');
+  props.id='backPropertiesFields';effects.id='backEffectsFields';effects.hidden=true;tabs.className='back-mode-tabs';
+  const outline=$('backLayerOutline');
+  while(editor.firstChild)props.append(editor.firstChild);
+  tabs.innerHTML='<button id="backPropertiesTab" type="button" aria-pressed="true">Properties</button><button id="backEffectsTab" type="button" aria-pressed="false">Effects</button>';
+  effects.innerHTML='<h4>Outline / border</h4><p class="muted tiny">Text and shape outline; image box border. Zero disables the border.</p><h4>Drop shadow</h4><label class="toggle"><input type="checkbox" data-back-layer="shadow"> Enable shadow</label><label class="label">Shadow color<input type="color" data-back-layer="shadowColor"></label><label class="label">Opacity<input type="range" data-back-layer="shadowOpacity" min="0" max="1" step=".01"></label><div class="pair"><label class="label">Blur (px)<input type="number" data-back-layer="shadowBlur" min="0" max="80"></label><label class="label">Offset X<input type="number" data-back-layer="shadowX" min="-100" max="100"></label><label class="label">Offset Y<input type="number" data-back-layer="shadowY" min="-100" max="100"></label></div>';
+  effects.insertBefore(outline,effects.querySelectorAll('h4')[1]);
+  const alignment=document.createElement('div');alignment.className='buttonbar';alignment.innerHTML='<button id="backCenterX" type="button">Center X</button><button id="backCenterY" type="button">Center Y</button>';props.prepend(alignment);
+  editor.append(tabs,props,effects);
+  const grouping=document.createElement('div');grouping.className='back-group-tools';grouping.innerHTML='<p id="backGroupStatus" class="muted tiny"></p><div class="buttonbar"><button id="backGroup" type="button">Group checked</button><button id="backUngroup" type="button">Ungroup</button><button id="backGroupSelect" type="button">Select group</button></div>';$('backLayerList').after(grouping);
   const projectFields=panel.querySelectorAll('[data-back-field]');
   const layerFields=panel.querySelectorAll('[data-back-layer]');
   const assetSelect=$('backLayerAsset');
   const status=$('backStatus');
   const undoStack=[],redoStack=[];
   let projectRef,selectedId='',drag=null,frame=0,updateFrame=0,turned=false;
+  const checked=new Set();let inspectorMode='properties';
+  const members=()=>backs.groupMembers(editDesign(),editLayer());
 
   const editDesign=()=>backs.byId(state,state.backEditingId);
   const editLayer=()=>editDesign()?.layers.find(layer=>layer.id===selectedId);
@@ -58,8 +71,9 @@
           remember();
           if(continuous)el.dataset.backChanging='true';
         }
-        object[valueKey]=typeof value==='number'?
-          clamp(value,el.min===''?-Infinity:Number(el.min),el.max===''?Infinity:Number(el.max)):value;
+        const next=typeof value==='number'?clamp(value,el.min===''?-Infinity:Number(el.min),el.max===''?Infinity:Number(el.max)):value;
+        if(object===editLayer()&&object.groupId&&['x','y'].includes(valueKey))backs.moveGroup(members(),valueKey==='x'?next-object.x:0,valueKey==='y'?next-object.y:0);
+        else object[valueKey]=next;
         if(object===editDesign()&&['background','backgroundTo'].includes(valueKey))object.gradientMidpoint='';
         persist();
         if(valueKey==='name'){
@@ -106,7 +120,7 @@
     $('backInnerColor').hidden=design.border!=='double';
     const layer=editLayer();
     for(const section of panel.querySelectorAll('[data-back-kind]'))section.hidden=layer?.kind!==section.dataset.backKind;
-    $('backLayerOutline').hidden=layer?.kind==='image';
+    $('backLayerOutline').hidden=false;props.hidden=inspectorMode!=='properties';effects.hidden=inspectorMode!=='effects';$('backPropertiesTab').setAttribute('aria-pressed',String(inspectorMode==='properties'));$('backEffectsTab').setAttribute('aria-pressed',String(inspectorMode==='effects'));
     $('backShapeRadiusField').hidden=layer?.shape!=='rounded';
     $('backImageNotice').textContent=layer?.kind==='image'&&layer.assetId&&!window.MNC_backImageSource(layer,state)?
       'Image is unavailable. Choose a source or refresh project artwork.':'';
@@ -116,9 +130,11 @@
     const design=editDesign(),layers=design?.layers??[];
     const list=$('backLayerList');
     list.replaceChildren();
+    for(const id of [...checked])if(!layers.some(l=>l.id===id))checked.delete(id);
     for(const layer of layers.slice().reverse()){
       const row=document.createElement('div');
       row.className='back-layer-row';
+      const mark=document.createElement('input');mark.type='checkbox';mark.checked=checked.has(layer.id);mark.setAttribute('aria-label','Select '+backs.layerName(layer)+' for grouping');mark.onchange=()=>{if(mark.checked)checked.add(layer.id);else checked.delete(layer.id);groupButtons();};
       const select=document.createElement('button');
       select.type='button';
       select.className='back-layer-select';
@@ -126,7 +142,7 @@
       const title=document.createElement('strong');
       title.textContent=backs.layerName(layer);
       const details=document.createElement('span');
-      details.textContent=[backs.layerKinds[layer.kind],layer.repeat?'180° pair':'',layer.visible?'':'Hidden'].filter(Boolean).join(' · ');
+      details.textContent=[backs.layerKinds[layer.kind],layer.repeat?'180° pair':'',layer.groupId?'Group: '+(layer.groupName||layer.groupId):'',layer.visible?'':'Hidden'].filter(Boolean).join(' · ');
       select.append(title,details);
       select.onclick=()=>selectLayer(layer.id);
       const visibility=document.createElement('button');
@@ -138,16 +154,39 @@
         layer.visible=!layer.visible;
         changed();
       };
-      row.append(select,visibility);
+      row.append(mark,select,visibility);
       list.append(row);
     }
     $('backEmptyLayers').hidden=!!layers.length;
     const index=layers.findIndex(layer=>layer.id===selectedId);
     $('backRaise').disabled=index<0||index===layers.length-1;
     $('backLower').disabled=index<1;
-    $('backDuplicateLayer').disabled=$('backDeleteLayer').disabled=index<0;
+    $('backDuplicateLayer').disabled=$('backDeleteLayer').disabled=index<0;groupButtons();
   }
 
+  function groupButtons(){
+    const layer=editLayer();$('backGroup').disabled=checked.size<2;$('backUngroup').disabled=!layer?.groupId;$('backGroupSelect').disabled=!layer?.groupId;
+    $('backGroupStatus').textContent=checked.size+' selected'+(layer?.groupId?' · '+(layer.groupName||'Group')+' ('+members().length+' layers)':'');
+  }
+  $('backGroup').onclick=()=>{
+    const design=editDesign();if(!design||checked.size<2)return;
+    const name=prompt('Group name','Group');if(name===null)return;
+    const ids=new Set(checked);for(const l of design.layers)if(ids.has(l.id)&&l.groupId)for(const m of backs.groupMembers(design,l))ids.add(m.id);
+    remember();const id='G-'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36));
+    for(const l of design.layers)if(ids.has(l.id)){l.groupId=id;l.groupName=name.trim().slice(0,100)||'Group';}
+    selectedId=design.layers.find(l=>ids.has(l.id))?.id||'';checked.clear();changed();
+  };
+  $('backUngroup').onclick=()=>{const list=members();if(!editLayer()?.groupId)return;remember();for(const l of list){l.groupId='';l.groupName='';}checked.clear();changed();};
+  $('backGroupSelect').onclick=()=>{checked.clear();for(const l of members())checked.add(l.id);renderLayers();};
+  $('backPropertiesTab').onclick=()=>{inspectorMode='properties';updateControlsVisibility();};
+  $('backEffectsTab').onclick=()=>{inspectorMode='effects';updateControlsVisibility();};
+  function alignGroup(axis){
+    const list=members();if(!list.length)return;remember();
+    const limits=list.map(l=>{const a=l.rotation*Math.PI/180,hx=(Math.abs(Math.cos(a))*l.w+Math.abs(Math.sin(a))*l.h*CH/CW)/2,hy=(Math.abs(Math.sin(a))*l.w*CW/CH+Math.abs(Math.cos(a))*l.h)/2;return axis==='x'?[l.x-hx,l.x+hx]:[l.y-hy,l.y+hy];});
+    const delta=50-(Math.min(...limits.map(x=>x[0]))+Math.max(...limits.map(x=>x[1])))/2;
+    backs.moveGroup(list,axis==='x'?delta:0,axis==='y'?delta:0);changed();
+  }
+  $('backCenterX').onclick=()=>alignGroup('x');$('backCenterY').onclick=()=>alignGroup('y');
   function syncLayerControls() {
     const layer=editLayer();
     $('backLayerEditor').hidden=!layer;
@@ -170,7 +209,7 @@
     if(projectRef!==state){
       projectRef=state;
       undoStack.length=redoStack.length=0;
-      selectedId='';
+      selectedId='';checked.clear();
     }
     setHistoryButtons();
     const design=editDesign();
@@ -268,7 +307,7 @@
     ctx.clearRect(0,0,CW,CH);
     if(turned){ctx.translate(CW,CH);ctx.rotate(Math.PI);}
     ctx.drawImage(image,0,0);
-    if(design)window.MNC_backGuides(ctx,editLayer(),$('backSafeGuide').checked);
+    if(design){window.MNC_backGuides(ctx,null,$('backSafeGuide').checked);for(const layer of members())window.MNC_backGuides(ctx,layer,false);}
     ctx.restore();
   }
 
@@ -285,7 +324,7 @@
     selectLayer(hit?.layer.id||'');
     if(!hit)return;
     drag={design,layer:hit.layer,turn:hit.turn,start:point,id:event.pointerId,
-      x:hit.layer.x,y:hit.layer.y,changed:false};
+      x:hit.layer.x,y:hit.layer.y,original:members().map(layer=>({layer,x:layer.x,y:layer.y})),changed:false};
     preview.setPointerCapture(event.pointerId);
     event.preventDefault();
   });
@@ -296,9 +335,9 @@
     const y=Math.round(clamp(drag.y+dir*(point.y-drag.start.y)*100/CH,-50,150)*10)/10;
     if(x===drag.layer.x&&y===drag.layer.y)return;
     if(!drag.changed){remember();drag.changed=true;}
-    Object.assign(drag.layer,{x,y});
-    putControl($('backLayerX'),x);
-    putControl($('backLayerY'),y);
+    for(const p of drag.original)Object.assign(p.layer,{x:p.x,y:p.y});
+    backs.moveGroup(drag.original.map(p=>p.layer),x-drag.x,y-drag.y);
+    putControl($('backLayerX'),drag.layer.x);putControl($('backLayerY'),drag.layer.y);
     queueRender();
   });
   function endDrag(event) {
@@ -310,7 +349,7 @@
 
   $('backSelect').onchange=event=>{
     state.backEditingId=event.target.value;
-    selectedId='';
+    selectedId='';checked.clear();
     changed();
   };
   $('backStartBlank').onclick=()=>createDesign('blank');
@@ -397,7 +436,7 @@
     const source=editLayer(),layers=editDesign()?.layers;
     if(!source)return;
     remember();
-    const copy={...deep(source),id:uniqueId('L-',layers),x:Math.min(150,source.x+4),y:Math.min(150,source.y+4)};
+    const copy={...deep(source),id:uniqueId('L-',layers),groupId:'',groupName:'',x:Math.min(150,source.x+4),y:Math.min(150,source.y+4)};
     layers.splice(layers.indexOf(source)+1,0,copy);
     selectedId=copy.id;
     changed();

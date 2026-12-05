@@ -170,6 +170,16 @@
     fitImage(ctx,im,rect,layer.fit,layer.zoom,layer.panX,layer.panY);
   }
 
+  function paintLayer(ctx,layer,im,box,turn){
+    ctx.save();placeLayer(ctx,layer,box,turn);
+    ctx.fillStyle=layer.color;ctx.strokeStyle=layer.outlineColor;ctx.lineWidth=layer.outline||1;ctx.lineJoin='round';
+    if(layer.kind==='image'){
+      ctx.save();drawImageLayer(ctx,layer,im,box.w,box.h);ctx.restore();
+      if(layer.outline&&im){ctx.beginPath();ctx.roundRect(-box.w/2,-box.h/2,box.w,box.h,Math.min(layer.radius||0,box.w/2,box.h/2));ctx.stroke();}
+    }else if(layer.kind==='shape')drawShape(ctx,layer,box.w,box.h);
+    else drawText(ctx,layer,box.w,box.h);
+    ctx.restore();
+  }
   async function render(design,project) {
     const cv=document.createElement('canvas');
     cv.width=CW;cv.height=CH;
@@ -181,17 +191,14 @@
     for(const [i,layer] of layers.entries()){
       const box=bounds(layer);
       for(let turn=0;turn<(layer.repeat?2:1);turn++){
-        ctx.save();
-        placeLayer(ctx,layer,box,turn);
-        ctx.globalAlpha=layer.opacity;
-        ctx.globalCompositeOperation=layer.blend;
-        ctx.fillStyle=layer.color;
-        ctx.strokeStyle=layer.outlineColor;
-        ctx.lineWidth=layer.outline||1;
-        ctx.lineJoin='round';
-        if(layer.kind==='image')drawImageLayer(ctx,layer,images[i],box.w,box.h);
-        else if(layer.kind==='shape')drawShape(ctx,layer,box.w,box.h);
-        else drawText(ctx,layer,box.w,box.h);
+        ctx.save();ctx.globalAlpha=layer.opacity;ctx.globalCompositeOperation=layer.blend;
+        if(layer.shadow&&layer.shadowOpacity>0){
+          const off=document.createElement('canvas');off.width=CW;off.height=CH;
+          paintLayer(off.getContext('2d'),layer,images[i],box,turn);
+          ctx.shadowColor=layer.shadowColor+Math.round(layer.shadowOpacity*255).toString(16).padStart(2,'0');
+          ctx.shadowBlur=layer.shadowBlur;ctx.shadowOffsetX=layer.shadowX*(turn?-1:1);ctx.shadowOffsetY=layer.shadowY*(turn?-1:1);
+          ctx.drawImage(off,0,0);
+        }else paintLayer(ctx,layer,images[i],box,turn);
         ctx.restore();
       }
     }
