@@ -77,12 +77,12 @@ function restoreProject(saved) {
   return next;
 }
 let state=getDefaults();
-let savedCardId='';
+let savedCardId='',legacyReadError=null;
 try {
   const saved=localStorage.getItem(storageKey)||localStorage.getItem('mnc-creative-suite-v08')||localStorage.getItem('mnc-creative-suite-v07')||localStorage.getItem('mnc-creative-suite-v05')||localStorage.getItem('mnc-creative-suite-v04')||localStorage.getItem('mnc-card-lab-v03');
   if(saved) state=restoreProject(JSON.parse(saved));
   savedCardId=localStorage.getItem(cardSelectionKey)||'';
-} catch(error) {console.warn('Could not read autosave',error);}
+} catch(error) {legacyReadError=error;console.warn('Could not read legacy autosave',error);}
 let currentId=state.cards.find(c=>c.id===savedCardId)?.id||state.cards.find(c=>c.id===game.ashman.id)?.id||state.cards.find(inWorkingCatalog)?.id||state.cards[0]?.id||null;
 let activeTab='visualLanguage';
 let pendingCardDesign=null;
@@ -94,30 +94,94 @@ function artById(id){return id?state.assets.find(x=>x.id===id):undefined}
 function cardById(id){return id?state.cards.find(x=>x.id===id):undefined}
 function assetURI(a){if(!a)return ''; if(a.dataURI)return a.dataURI;const key=a.file?.split('/').pop().split('-')[0];return a.file||fallbackImageData[key]}
 function imgLoad(uri){if(!uri)return Promise.resolve(null);if(imageCache.has(uri))return imageCache.get(uri);const promise=new Promise(resolve=>{let im=new Image();im.onload=()=>{imageSizes.set(uri,{w:im.naturalWidth||im.width,h:im.naturalHeight||im.height});resolve(im);};im.onerror=()=>resolve(null);im.src=uri;});imageCache.set(uri,promise);return promise}
-let saveTimer=null;
+let saveTimer=null,storageMode='opening',saveRevision=0,savedRevision=0,saveInFlight=null,storageProblem=null;
 function cardSaveStatus(message) {
   for(const id of ['cardSaveStatus','designSaveStatus']){
     const status=$(id);
-    if(status.textContent!==message)status.textContent=message;
+    if(status&&status.textContent!==message)status.textContent=message;
   }
 }
-function writeAutosave() {
-  clearTimeout(saveTimer);
-  saveTimer=null;
-  try {
-    localStorage.setItem(storageKey,JSON.stringify(state));
-    if(!window.MNC_DISK?.connected)cardSaveStatus('Saved in this browser');
-    if(!window.MNC_DISK?.connected)$('saveStatus').textContent='Project saved in this browser.';
-  } catch(error) {
-    if(!window.MNC_DISK?.connected)cardSaveStatus('Couldn’t save in this browser. Export a project backup.');
-    if(!window.MNC_DISK?.connected)$('saveStatus').textContent='Browser storage is full or unavailable. Export a project JSON to keep your edits.';
-  }
-  window.MNC_DISK?.save();
+function browserSaveStatus(short,long=short){
+  if(window.MNC_DISK?.connected)return;
+  cardSaveStatus(short);
+  if($('saveStatus'))$('saveStatus').textContent=long;
 }
-function persist() {
+function showStorageError(error){
+  const quota=error?.name==='QuotaExceededError';
+  const detail=quota?'Browser storage is full. Free device space or export a backup.':(error?.message||'Browser storage is unavailable.');
+  browserSaveStatus('Not saved — export a project backup.','Autosave failed: '+detail+' Your current edits are still open; export JSON before leaving.');
+  console.warn('Project autosave failed',error);
+}
+function showSaved(){
+  browserSaveStatus('Saved in this browser',storageMode==='indexeddb'?'Project saved locally (IndexedDB). Artwork and cards are included.':'Project saved in legacy browser storage.');
+}
+async function initializeAutosave(){
+  browserSaveStatus('Opening saved project…');
+  if(!globalThis.indexedDB){
+    storageMode=legacyReadError?'blocked':'legacy';
+    if(legacyReadError){storageProblem=legacyReadError;showStorageError(storageProblem);}
+    return false;
+  }
+  try{
+    const record=await MNC_PROJECT_STORAGE.read(storageKey);
+    if(record){
+      // Never replace an unreadable database snapshot with defaults.
+      const next=restoreProject(record.project);
+      state=next;
+      currentId=state.cards.find(c=>c.id===savedCardId)?.id||state.cards.find(c=>c.id===record.activeCardId)?.id||state.cards.find(inWorkingCatalog)?.id||state.cards[0]?.id||null;
+      imageCache.clear();imageSizes.clear();
+      storageMode='indexeddb';showSaved();return true;
+    }
+    if(legacyReadError){storageMode='blocked';storageProblem=legacyReadError;showStorageError(storageProblem);return false;}
+    storageMode='indexeddb';
+    return false;
+  }catch(error){
+    storageMode='blocked';storageProblem=error;showStorageError(error);return false;
+  }
+}
+async function writeAutosave(){
+  clearTimeout(saveTimer);saveTimer=null;
+  if(storageMode==='opening')return false;
+  if(storageMode==='blocked'){showStorageError(storageProblem);return false;}
+  if(saveInFlight)return saveInFlight;
+  const revision=saveRevision;
+  const task=(async()=>{
+    try{
+      if(storageMode==='indexeddb'){
+        await MNC_PROJECT_STORAGE.write(storageKey,state,currentId);
+      }else{
+        localStorage.setItem(storageKey,JSON.stringify(state));
+      }
+      savedRevision=Math.max(savedRevision,revision);
+      if(savedRevision===saveRevision)showSaved();
+      return true;
+    }catch(error){showStorageError(error);return false;}
+    finally{window.MNC_DISK?.save();}
+  })();
+  saveInFlight=task;
+  const success=await task;
+  saveInFlight=null;
+  // If another edit arrived during the transaction, write the latest snapshot.
+  if(saveRevision>revision&&saveTimer===null)return writeAutosave();
+  return success;
+}
+function persist(){
+  saveRevision++;
+  if(storageMode==='opening')return;
   clearTimeout(saveTimer);
-  cardSaveStatus('Saving…');
+  browserSaveStatus('Saving…');
   saveTimer=setTimeout(writeAutosave,250);
+}
+async function saveImportedProject(){
+  // A deliberate import can recover from a failed initialization, but the
+  // existing database is never overwritten by an automatic startup save.
+  if(storageMode==='blocked'&&globalThis.indexedDB){
+    try{await MNC_PROJECT_STORAGE.read(storageKey);storageMode='indexeddb';storageProblem=null;}
+    catch(error){showStorageError(error);return false;}
+  }
+  persist();
+  if(saveInFlight)await saveInFlight;
+  return writeAutosave();
 }
 function editCardFields(card,fields) {
   const assemblyBefore=state.cards.includes(card)&&MNC_ASSEMBLY.groupFor(state,card)?.kind==='mega'?deep(card):null;
@@ -141,8 +205,9 @@ function setCardArtwork(card,id) {
 function setCardCrop(card,fields) {
   if(!MNC_ASSEMBLY.updateArtwork(state,card,fields))Object.assign(card,fields);
 }
-window.addEventListener('pagehide',()=>{if(saveTimer!==null)writeAutosave();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&saveTimer!==null)writeAutosave();});
+window.addEventListener('pagehide',()=>{if(saveTimer!==null)void writeAutosave();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&saveTimer!==null)void writeAutosave();});
+window.addEventListener('beforeunload',event=>{if(saveRevision!==savedRevision){event.preventDefault();event.returnValue='';}});
 function dl(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
 function downloadText(text,name,mime='text/plain'){dl(new Blob([text],{type:mime}),name)}
 function canvasPNG(cv,name){cv.toBlob(blob=>{if(blob)dl(blob,name)},'image/png')}
@@ -599,7 +664,7 @@ function attachListeners(){
  $('pdfExport').onclick=exportPDF;
  $('printManifest').onclick=downloadManifest;
  $('exportProject').onclick=()=>downloadText(JSON.stringify(state,null,2),'mnc_creative_suite_backup_'+new Date().toISOString().slice(0,10)+'.json','application/json');
- $('importProject').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const loaded=JSON.parse(await f.text());const next=restoreProject(loaded);if(!confirm('Replace current project with this backup?'))return;state=next;currentId=state.cards.find(inWorkingCatalog)?.id||state.cards[0]?.id;imageCache.clear();window.MNC_clearCatalogImport?.();await window.MNC_DISK?.refreshAssets();persist();refreshAll();alert('Project restored')}catch(err){alert('Cannot import project: '+err.message)}finally{e.target.value=''}};
+ $('importProject').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const loaded=JSON.parse(await f.text());const next=restoreProject(loaded);if(!confirm('Replace current project with this backup?'))return;state=next;currentId=state.cards.find(inWorkingCatalog)?.id||state.cards[0]?.id;imageCache.clear();window.MNC_clearCatalogImport?.();await window.MNC_DISK?.refreshAssets();refreshAll();const saved=await saveImportedProject();alert(saved?'Project restored and saved in this browser.':'Project restored for this session, but browser autosave failed. Export a JSON backup before closing.')}catch(err){alert('Cannot import project: '+err.message)}finally{e.target.value=''}};
  $('exportCardsCSV').onclick=()=>{
    const keys=['id','title','family','parentFamily','rarity','rarityGlyph','symbols','sourceAssetId','artist','creditType','conceptCredit','actorCredit',
      'typeIconGlyph','typeIconAsset',

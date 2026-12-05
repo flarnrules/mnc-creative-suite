@@ -297,12 +297,16 @@
     if(name==='viewer')window.MNC_renderCardView();
   };
   async function startProject(){
+    document.body.inert=true;
     await window.MNC_DISK?.init();
+    const restored=await initializeAutosave();
     if(!state.cards.some(inWorkingCatalog))$('cardScope').value='all';
     refreshAll();
-    if(!window.MNC_DISK?.hasSave)writeAutosave();
+    if(!restored&&!window.MNC_DISK?.hasSave&&storageMode!=='blocked'){persist();void writeAutosave();}
+    document.body.inert=false;
   }
   startProject().catch(error=>{
+    document.body.inert=false;
     $('saveStatus').textContent=error.message;
     refreshAll();
   });
