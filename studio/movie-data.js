@@ -116,8 +116,18 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    if(ep){const match=rows.find(r=>r.episode===ep);if(match&&(!film||film===key(match.film)))return match;}
    const matches=rows.filter(r=>key(r.film)===film);return matches.length===1?matches[0]:null;
  }
- function values(c){const src=c.movieData?.source||{},o=c.movieData?.overrides||{},fallback={film:c.film||c.title,episode:c.episode,picker:c.picker};
- return Object.fromEntries(keys.map(k=>[k,clean(Object.hasOwn(o,k)?o[k]:Object.hasOwn(src,k)?src[k]:fallback[k],long.has(k)?4000:500)]));}
+ function values(c){
+   const src=c.movieData?.source||{},o=c.movieData?.overrides||{},fallback={film:c.film||c.title,episode:c.episode,picker:c.picker};
+   const out=Object.fromEntries(keys.map(k=>[k,clean(Object.hasOwn(o,k)?o[k]:Object.hasOwn(src,k)?src[k]:fallback[k],long.has(k)?4000:500)]));
+   // A complete private workbook is authoritative for reviewer scores.
+   // Refresh linked snapshots at render time, without overwriting manual edits.
+   if(src.episode&&!Object.hasOwn(o,'memberRatings')){
+     const local=typeof state!=='undefined'?state?.movieEpisodeLibrary||globalThis.MNC_MOVIE_EPISODES_LOCAL:globalThis.MNC_MOVIE_EPISODES_LOCAL;
+     const row=local?.episodes?.find(r=>String(r.episode)===String(src.episode)&&key(r.film)===key(src.film)&&(!r.year||!src.year||String(r.year)===String(src.year)));
+     if(row?.memberRatings)out.memberRatings=clean(row.memberRatings,4000);
+   }
+   return out;
+ }
  function link(c,row,sourceName){
    const source=sanitize(row);
    if(c.movieData?.source?.episode===source.episode){for(const k of keys)if(!source[k]&&c.movieData.source[k])source[k]=c.movieData.source[k];}
@@ -234,13 +244,18 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    const rows=memberScoreRows(lines);
    if(!rows.length||r.h<=0||r.w<=0)return;
    const rh=r.h/rows.length,font=Math.min(spec.size,rh*.68),barH=rh*.76;
-   const nameW=r.w*.27,scoreW=r.w*.11,barW=r.w-nameW-scoreW-8;
-   const gap=Math.min(5,barW*.025),segW=(barW-4*gap)/5;
-   if(segW<=0)return;
    ctx.save();ctx.textBaseline='middle';ctx.font=(spec.italic?'italic ':'')+spec.weight+' '+font+'px '+spec.family;
+   const labelGap=Math.min(8,r.w*.025);
+   const nameW=Math.min(r.w*.38,Math.max(...rows.map(row=>ctx.measureText(row.name).width)));
+   const scoreW=Math.min(r.w*.17,Math.max(...rows.map(row=>ctx.measureText(displayNum(row.score)).width))+2);
+   const barW=Math.min(r.w*.49,r.w-nameW-scoreW-2*labelGap);
+   const gap=Math.min(4,barW*.025),segW=(barW-4*gap)/5;
+   if(segW<=0){ctx.restore();return;}
+   const left=r.x+(r.w-nameW-labelGap-barW-labelGap-scoreW)/2;
+   const bx=left+nameW+labelGap;
    rows.forEach((row,i)=>{
-     const yy=r.y+(i+.5)*rh,top=yy-barH/2,bx=r.x+nameW;
-     ctx.fillStyle=spec.color;ctx.textAlign='left';ctx.fillText(row.name,r.x,yy,Math.max(1,nameW-4));
+     const yy=r.y+(i+.5)*rh,top=yy-barH/2;
+     ctx.fillStyle=spec.color;ctx.textAlign='right';ctx.fillText(row.name,left+nameW,yy,Math.max(1,nameW));
      ratingSegments(row.score).forEach((part,j)=>{
        const x=bx+j*(segW+gap);
        ctx.save();ctx.globalAlpha*=.16;ctx.fillRect(x,top,segW,barH);ctx.restore();
@@ -248,7 +263,7 @@ globalThis.MNC_MOVIE_DATA=(()=>{
        ctx.save();ctx.globalAlpha*=.55;ctx.strokeStyle=spec.color;ctx.lineWidth=.65;
        ctx.strokeRect(x+.35,top+.35,Math.max(0,segW-.7),Math.max(0,barH-.7));ctx.restore();
      });
-     ctx.textAlign='right';ctx.fillText(displayNum(row.score),r.x+r.w,yy,scoreW);
+     ctx.textAlign='left';ctx.fillText(displayNum(row.score),bx+barW+labelGap,yy,scoreW);
    });ctx.restore();
  }
  function paintScoreGrid(ctx,c,r,spec,theme){
@@ -289,7 +304,10 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    const fields={film:'A',year:'N',runtime:'O',director:'BS',genre:'S',episode:'K',season:'M',week:'L',picker:'G',ratingUnit:'BN',triviaQuestion:'BP',triviaWinner:'BQ'};
    const nums={mncAverage:'BB',groupAverage:'BC',criticBenchmark:'AC',criticDifference:'BD',groupEfficiency:'BG',minRating:'BH',maxRating:'BI',stdDev:'BJ',totalUnits:'BM',imdb:'T',metaUser:'X',jupieVotes:'BR'};
    const number=v=>v!==undefined&&v!==''&&Number.isFinite(Number(v))?Number(v):null,fmt=v=>number(v)===null?'':String(Math.round((number(v)+Number.EPSILON)*100)/100),pct=v=>number(v)===null?'':String(Math.round(number(v)*100));
-   const ratings=['AF','AG','AH','AI','AJ','AK','AL','AM','AN','AO','AP','AQ','AR','AS','AT','AU','AV','AW','AX','AY','AZ','BA'];
+   // Read every named reviewer between the cult-classic mark and Average Score,
+    // including Excel's hidden columns. The XML reader intentionally ignores visibility.
+    const colIndex=c=>[...c].reduce((v,ch)=>v*26+ch.charCodeAt(0)-64,0);
+    const ratings=Object.keys(h).filter(c=>colIndex(c)>colIndex('AE')&&colIndex(c)<colIndex('BB')&&h[c]).sort((a,b)=>colIndex(a)-colIndex(b));
    const episodes=rows.filter(r=>r.A&&/^\d+$/.test(r.K||'')).map(r=>{
      const v=Object.fromEntries(Object.entries(fields).map(([k,c])=>[k,r[c]||'']));for(const [k,c] of Object.entries(nums))v[k]=number(r[c])===null?'':String(r[c]);for(const [k,c] of [['rtCritics','U'],['rtAudience','V'],['metacritic','W']])v[k]=pct(r[c]);
      const dt=number(r.I);v.date=dt!==null&&dt>0&&dt<100000?new Date((Math.floor(dt)+(date1904?1462:0)-25569)*86400000).toISOString().slice(0,10):'';
