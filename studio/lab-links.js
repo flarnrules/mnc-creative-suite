@@ -302,6 +302,7 @@
     const restored=await initializeAutosave();
     if(!state.cards.some(inWorkingCatalog))$('cardScope').value='all';
     refreshAll();
+    void window.MNC_PROJECT_MANAGER?.refresh();
     if(!restored&&!window.MNC_DISK?.hasSave&&storageMode!=='blocked'){persist();void writeAutosave();}
     document.body.inert=false;
   }

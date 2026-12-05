@@ -94,6 +94,7 @@ function artById(id){return id?state.assets.find(x=>x.id===id):undefined}
 function cardById(id){return id?state.cards.find(x=>x.id===id):undefined}
 function assetURI(a){if(!a)return ''; if(a.dataURI)return a.dataURI;const key=a.file?.split('/').pop().split('-')[0];return a.file||fallbackImageData[key]}
 function imgLoad(uri){if(!uri)return Promise.resolve(null);if(imageCache.has(uri))return imageCache.get(uri);const promise=new Promise(resolve=>{let im=new Image();im.onload=()=>{imageSizes.set(uri,{w:im.naturalWidth||im.width,h:im.naturalHeight||im.height});resolve(im);};im.onerror=()=>resolve(null);im.src=uri;});imageCache.set(uri,promise);return promise}
+let activeProjectId='original',activeProjectName='Original workspace';
 let saveTimer=null,storageMode='opening',saveRevision=0,savedRevision=0,saveInFlight=null,storageProblem=null;
 function cardSaveStatus(message) {
   for(const id of ['cardSaveStatus','designSaveStatus']){
@@ -113,7 +114,7 @@ function showStorageError(error){
   console.warn('Project autosave failed',error);
 }
 function showSaved(){
-  browserSaveStatus('Saved in this browser',storageMode==='indexeddb'?'Project saved locally (IndexedDB). Artwork and cards are included.':'Project saved in legacy browser storage.');
+  browserSaveStatus('Saved in this browser',storageMode==='indexeddb'?'Project saved locally (IndexedDB): '+activeProjectName+'. Artwork and cards are included.':'Project saved in legacy browser storage.');
 }
 async function initializeAutosave(){
   browserSaveStatus('Opening saved project…');
@@ -123,12 +124,15 @@ async function initializeAutosave(){
     return false;
   }
   try{
-    const record=await MNC_PROJECT_STORAGE.read(storageKey);
+    const library=await MNC_PROJECT_LIBRARY.library(storageKey);
+    activeProjectId=library.active;activeProjectName=library.slots.find(s=>s.id===activeProjectId).name;
+    const record=await MNC_PROJECT_STORAGE.read(MNC_PROJECT_LIBRARY.slotKey(storageKey,activeProjectId));
+    if(!record&&activeProjectId!=='original')throw Error('Active project snapshot is missing');
     if(record){
       // Never replace an unreadable database snapshot with defaults.
       const next=restoreProject(record.project);
       state=next;
-      currentId=state.cards.find(c=>c.id===savedCardId)?.id||state.cards.find(c=>c.id===record.activeCardId)?.id||state.cards.find(inWorkingCatalog)?.id||state.cards[0]?.id||null;
+      currentId=state.cards.find(c=>c.id===record.activeCardId)?.id||state.cards.find(c=>c.id===savedCardId)?.id||state.cards.find(inWorkingCatalog)?.id||state.cards[0]?.id||null;
       imageCache.clear();imageSizes.clear();
       storageMode='indexeddb';showSaved();return true;
     }
@@ -148,7 +152,7 @@ async function writeAutosave(){
   const task=(async()=>{
     try{
       if(storageMode==='indexeddb'){
-        await MNC_PROJECT_STORAGE.write(storageKey,state,currentId);
+        await MNC_PROJECT_STORAGE.write(MNC_PROJECT_LIBRARY.slotKey(storageKey,activeProjectId),state,currentId);
       }else{
         localStorage.setItem(storageKey,JSON.stringify(state));
       }
