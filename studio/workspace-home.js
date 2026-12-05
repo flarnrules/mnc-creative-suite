@@ -31,14 +31,14 @@ globalThis.MNC_PRODUCTION_ORDER=(()=>{
  const home=dialog('mncProjectHome','Project home'),print=dialog('mncPrintBatch','Assemble print batch');
  const manager=$('projectManager'),anchor=document.createComment('Project Manager home anchor');
  if(manager)manager.before(anchor);
- let homeBody=null,folderFiles=[],homeOpen=false;
+ let homeBody=null,folderFiles=[];
  const heading=el('div',undefined,'mnc-launch-head');
  const intro=el('div');intro.append(el('p','MOVIE NIGHT CLUB · CREATIVE SUITE','mnc-kicker'),el('h1','Project Home'),el('p','Pick up where you left off, open a backup, or create a new production project.','muted'));heading.append(intro);
  btn(heading,'Continue to workspace',()=>home.close(),'accent-btn');
  home.append(heading);
  const actions=el('div',undefined,'mnc-launch-actions');
  function actionCard(label,description,fn){const b=btn(actions,'',fn,'mnc-launch-tile');b.append(el('strong',label),el('span',description));return b;}
- actionCard('Start new project / set','Create an independent project using the existing project manager.',()=>{$('pmNew')?.click();});
+ actionCard('Start new project / set','Create an independent project using the existing project manager.',()=>{const target=$('pmNew');if(target)target.click();else{home.close();tab('data');}});
  actionCard('Assemble print batch','Choose cards, sort by type and append eight-card sheets.',()=>{home.close();openPrint();});
  actionCard('Continue current project','Return to the last workspace.',()=>home.close());
  home.append(actions);
@@ -68,10 +68,10 @@ globalThis.MNC_PRODUCTION_ORDER=(()=>{
  function openHome(){
    if(home.open||print.open)return;
    if(manager)homeBody.append(manager);
-   active.textContent=(typeof activeProjectName==='string'?'Current project: '+activeProjectName:'Current project')+' · '+state.cards.length+' card records · '+state.assets.length+' artwork records';
-   home.showModal();homeOpen=true;void window.MNC_PROJECT_MANAGER?.refresh();
+   active.textContent=(typeof activeProjectName==='string'?'Current project: '+activeProjectName:'Current project')+' · '+state.cards.length+' card records · '+state.assets.length+' artwork records'+($('saveStatus')?.textContent?' · '+$('saveStatus').textContent:'');
+   home.showModal();void window.MNC_PROJECT_MANAGER?.refresh();
  }
- home.addEventListener('close',()=>{if(manager&&anchor.parentNode)anchor.after(manager);homeOpen=false;});
+ home.addEventListener('close',()=>{if(manager&&anchor.parentNode)anchor.after(manager);});
  const nav=$('suiteTabs');if(nav){const b=el('button','Home');b.type='button';b.onclick=openHome;nav.prepend(b);}
  window.MNC_openProjectHome=openHome;
  // Start after the existing asynchronous disk/IndexedDB restore has finished.
@@ -113,7 +113,7 @@ globalThis.MNC_PRODUCTION_ORDER=(()=>{
  }
  btn(pButtons,'Select filtered',()=>{for(const c of matching())selected.add(c.id);renderRows();});
  btn(pButtons,'Select release-ready',()=>{for(const c of state.cards)if(c.releaseReady&&!c.catalogUnlisted)selected.add(c.id);renderRows();});
- btn(pButtons,'Select linked set-plan cards',()=>{for(const slot of MNC_SET_PLAN.slots(state.setPlan))if(slot.cardId&&state.cards.some(c=>c.id===slot.cardId))selected.add(slot.cardId);renderRows();});
+ btn(pButtons,'Select linked set-plan cards',()=>{for(const slot of state.setPlan?MNC_SET_PLAN.slots(state.setPlan):[])if(slot.cardId&&state.cards.some(c=>c.id===slot.cardId))selected.add(slot.cardId);renderRows();});
  btn(pButtons,'Clear selection',()=>{selected.clear();renderRows();});
  search.oninput=renderRows;filter.onchange=renderRows;
  function openPrint(){if(home.open)home.close();if(print.open)return;if(projectRef!==state){selected.clear();projectRef=state;}renderRows();print.showModal();}

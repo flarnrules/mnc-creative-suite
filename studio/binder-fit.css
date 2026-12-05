@@ -10,3 +10,5 @@
 .mnc-fit-active .mnc-fit-hide{display:none!important}
 .mnc-fit-active .mnc-fit-empty{display:grid!important;place-items:center!important;height:100%!important;font-size:10px!important;line-height:1.2!important}
 .mnc-fit-active .mnc-fit-scroll{overflow:hidden!important;min-height:0!important}
+
+.mnc-binder-note{font-size:11px;color:#cdb784}.mnc-fit-active .mnc-fit-spread,.mnc-fit-active .mnc-fit-page,.mnc-fit-active .mnc-fit-page-grid{height:auto!important;max-height:none!important;align-content:start!important}
