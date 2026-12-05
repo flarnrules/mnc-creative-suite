@@ -52,8 +52,8 @@ globalThis.MNC_FRONT = (() => {
   const hex = value => typeof value==='string' && /^#[\da-f]{6}$/i.test(value);
   const channels = color=>color.slice(1).match(/../g).map(value=>parseInt(value,16));
   const emojiFont = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
-  const sharedFooterLayers=['footer','number','setIcon','footerRarity','footerBacking','setBadge','badgeRarity','badgeIcon','badgeCode','badgeNumber'];
-  const characterFooterLayers=[...sharedFooterLayers,'footerLine'];
+  const sharedFooterLayers=['footer','number','setIcon','footerRarity','footerBacking','setBadge','badgeRarity','badgeIcon','badgeCode','badgeNumber','footerLine'];
+  const characterFooterLayers=sharedFooterLayers;
   const footerMode=card=>card?.collectionFooterMode==='character'&&card.family==='Character'?'character':
     card?.collectionFooterMode==='shared'?'shared':'custom';
   const usesSharedFooter=card=>footerMode(card)!=='custom';
@@ -65,14 +65,14 @@ globalThis.MNC_FRONT = (() => {
 
   function footerTreatment(v={}){
     v=v||{};const n=(k,d,max)=>Number.isFinite(v[k])?clampNumber(v[k],0,max):d;
-    return {badgeMode:v.badgeMode==='legacy'?'legacy':'badge',badgeSize:Math.max(64,n('badgeSize',108,180)),badgePadding:n('badgePadding',5,24),badgeFill:hex(v.badgeFill)?v.badgeFill:'#141a22',badgeOpacity:n('badgeOpacity',0,1),badgeStroke:hex(v.badgeStroke)?v.badgeStroke:'',badgeStrokeWidth:n('badgeStrokeWidth',1.5,12),badgeRadius:n('badgeRadius',7,40),badgeDividers:v.badgeDividers!==false,badgeSplitCode:v.badgeSplitCode===true,badgeRaritySize:n('badgeRaritySize',34,100),badgeIconSize:n('badgeIconSize',36,100),badgeCodeSize:n('badgeCodeSize',24,80),badgeNumberSize:n('badgeNumberSize',28,80),background:['native','transparent','solid'].includes(v.background)?v.background:'native',color:hex(v.color)?v.color:'#141a22',opacity:n('opacity',1,1),stroke:hex(v.stroke)?v.stroke:'#b8a788',strokeWidth:n('strokeWidth',0,32),radius:n('radius',0,100),rarityVisible:v.rarityVisible!==false,raritySize:n('raritySize',24,100),rarityColor:hex(v.rarityColor)?v.rarityColor:'',rarityPosition:['center','right'].includes(v.rarityPosition)?v.rarityPosition:'auto'};
+    return {badgeMode:v.badgeMode==='legacy'?'legacy':'badge',badgeSize:Math.max(64,n('badgeSize',108,180)),badgePadding:n('badgePadding',5,24),badgeFill:hex(v.badgeFill)?v.badgeFill:'#141a22',badgeOpacity:n('badgeOpacity',0,1),badgeStroke:hex(v.badgeStroke)?v.badgeStroke:'',badgeStrokeWidth:n('badgeStrokeWidth',1.5,12),badgeRadius:n('badgeRadius',7,40),badgeDividers:v.badgeDividers!==false,badgeSplitCode:v.badgeSplitCode===true,badgeRaritySize:n('badgeRaritySize',34,100),badgeIconSize:n('badgeIconSize',36,100),badgeCodeSize:n('badgeCodeSize',24,144),badgeNumberSize:n('badgeNumberSize',28,144),badgeNumberAlign:['left','center','right'].includes(v.badgeNumberAlign)?v.badgeNumberAlign:'center',badgeCodeAlign:['left','center','right'].includes(v.badgeCodeAlign)?v.badgeCodeAlign:'center',background:['native','transparent','solid'].includes(v.background)?v.background:'native',color:hex(v.color)?v.color:'#141a22',opacity:n('opacity',1,1),stroke:hex(v.stroke)?v.stroke:'#b8a788',strokeWidth:n('strokeWidth',0,32),radius:n('radius',0,100),rarityVisible:v.rarityVisible!==false,raritySize:n('raritySize',24,100),rarityColor:hex(v.rarityColor)?v.rarityColor:'',rarityPosition:['center','right'].includes(v.rarityPosition)?v.rarityPosition:'auto'};
   }
   function sharedFooterSettings(value,mode='shared'){
     const corner=mode==='character'?characterCorner:cornerFooter;
     const size=(key,fallback,min,max)=>Number.isFinite(value?.[key])?clampNumber(Math.round(value[key]),min,max):fallback;
     const text=settings({text:{edition:value?.text?.edition,number:value?.text?.number}}).text;
     for(const style of Object.values(text)){
-      for(const key of ['size','color','x','y'])delete style[key];
+      for(const key of ['size','color','x','y'])if(key!=='color'||footerTreatment(value?.treatment).badgeMode!=='badge')delete style[key];
     }
     const layers=MNC_LAYOUT.normalize({version:1,layers:Object.fromEntries(
       footerLayers(mode).map(id=>[id,value?.layers?.[id]])
@@ -80,7 +80,7 @@ globalThis.MNC_FRONT = (() => {
     for(const [id,layer] of Object.entries(layers))if(!['footerLine','footerRarity','footerBacking','setBadge','badgeRarity','badgeIcon','badgeCode','badgeNumber'].includes(id))delete layer.hidden;
     return {position:value?.position==='center'?'center':'right',codeSize:size('codeSize',corner.codeSize,7,144),
       numberSize:size('numberSize',corner.numberSize,7,144),markSize:size('markSize',corner.markSize,0,200),
-      autoContrast:value?.autoContrast!==false,useForNewCards:value?.useForNewCards===true,text,layers,treatment:footerTreatment(value?.treatment)};
+      autoContrast:value?.autoContrast!==false,useForNewCards:value?.useForNewCards===true,newCardPolicy:value?.newCardPolicy===true,symbol:value?.symbol?MNC_SYMBOLS.normalize(value.symbol,'collection'):null,text,layers,treatment:footerTreatment(value?.treatment)};
   }
 
   function startingFooterMode(project,card){
@@ -190,7 +190,7 @@ globalThis.MNC_FRONT = (() => {
 
   function collectionMark(card){
     const {symbol,id}=MNC_SYMBOLS.cardSymbol(state,card,'collection');
-    return {symbol:usesSharedFooter(card)?{...symbol,color:''}:symbol,id};
+    return {symbol,id};
   }
 
   function copySharedFooter(card,layout,from){
@@ -561,13 +561,14 @@ globalThis.MNC_FRONT = (() => {
     const t=footerTreatment(layout.footerTreatment),b=MNC_LAYOUT.geometry(card,'setBadge',badgeBase(layout));
     const halfW=b.w/2,halfH=b.h/2,pad=Math.min(t.badgePadding,halfW*.2,halfH*.2);
     const box=(cx,cy,size)=>{const s=Math.max(0,Math.min(size,halfW-2*pad,halfH-2*pad));return {x:cx-s/2,y:cy-s/2,w:s,h:s};};
-    const credit=MNC_LAYOUT.geometry(card,'artist',attributionBox(card));
-    const start=Math.min(b.x-8,credit.x+credit.w+10),end=b.x-10;
-    const numberW=Math.max(4,end-start);
+    const numberW=260,numberH=Math.max(4,t.badgeNumberSize*1.35);
+    const divider=characterDivider(card,card.template==='Standard'?{x:57,y:1008}:undefined);
+    const bottom=CH-42,top=Math.min(bottom,divider?divider.rect.y+divider.rect.h:916);
+    const middle=(top+bottom)/2;
     return {setBadge:b,badgeRarity:box(b.x+halfW/2,b.y+halfH/2,t.badgeRaritySize),
       badgeIcon:box(b.x+halfW*1.5,b.y+halfH/2,t.badgeIconSize),
       badgeCode:{x:b.x+pad,y:b.y+halfH+pad,w:Math.max(4,b.w-2*pad),h:Math.max(4,halfH-2*pad)},
-      badgeNumber:{x:start,y:b.y+b.h/2-t.badgeNumberSize*.6,w:numberW,h:t.badgeNumberSize*1.2}};
+      badgeNumber:{x:(CW-numberW)/2,y:middle-numberH/2,w:numberW,h:numberH}};
   }
   function addSetBadge(scene,ctx,c,layout,parts,{ink,glyphColor}){
     const t=footerTreatment(layout.footerTreatment),boxes=badgeBoxes(c,layout),base=badgeBase(layout);
@@ -595,15 +596,15 @@ globalThis.MNC_FRONT = (() => {
     const number=layout.numberFormat==='number'?parts.number.split('/')[0]:parts.number;
     for(const [id,key,value,size] of [['badgeCode','edition',code,t.badgeCodeSize],['badgeNumber','number',number,t.badgeNumberSize]]){
       const spec=style(c,key,{size,weight:700,family:'Georgia, serif',color:ink,align:'center'});
+      const alignment=id==='badgeNumber'?t.badgeNumberAlign:t.badgeCodeAlign;
       scene.add(id,boxes[id],(paint,rect)=>{
-        const fitted=Math.min(size,rect.h*.85);
-        paint.font=spec.font.replace(/\d+(?:\.\d+)?px/,fitted+'px');paint.fillStyle=color(rect,ink,layout.text?.[key]?.color);
-        paint.textAlign='center';paint.textBaseline='middle';
+        paint.font=`${spec.italic?'italic ':''}${spec.weight} ${size}px ${spec.family}`;paint.fillStyle=color(rect,ink,layout.text?.[key]?.color);
+        paint.textAlign=alignment;paint.textBaseline='middle';
         if(id==='badgeCode'&&t.badgeSplitCode&&/^[A-Za-z]+\d+$/.test(value)){
           const [,left,right]=value.match(/^([A-Za-z]+)(\d+)$/);
-          paint.fillText(left,rect.x+rect.w/4,rect.y+rect.h/2,rect.w/2-2);
+          paint.textAlign='center';paint.fillText(left,rect.x+rect.w/4,rect.y+rect.h/2,rect.w/2-2);
           paint.fillText(right,rect.x+rect.w*3/4,rect.y+rect.h/2,rect.w/2-2);
-        }else paint.fillText(value,rect.x+rect.w/2,rect.y+rect.h/2,rect.w);
+        }else paint.fillText(value,rect.x+(alignment==='left'?0:alignment==='right'?rect.w:rect.w/2),rect.y+rect.h/2,rect.w);
       },{adjustBox:true,empty:!value||!size,text:{key,value,size,color:ink},foilText:true});
     }
   }

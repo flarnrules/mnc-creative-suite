@@ -7,7 +7,7 @@ globalThis.MNC_LAYOUT = (() => {
     headerSubtype:'Subtype', cornerIcon:'Type symbol', art:'Artwork', cutout:'Artwork cutout', overlay:'Artwork overlay',
     shade:'Text shading', plate:'Nameplate', title:'Card title', match:'Matchups',
     typeRule:'Shared type rule', ruleTitle:'Power name', timing:'Power timing', rule:'Power text',
-    quote:'Quote', copyRule:'Content divider', footerPanel:'Footer panel', footerBacking:'Footer background & border', footerRarity:'Rarity symbol', setBadge:'Set Badge', badgeRarity:'Badge rarity', badgeIcon:'Badge set symbol', badgeCode:'Badge abbreviation', badgeNumber:'Centered card number', footerLine:'Footer divider',
+    quote:'Quote', copyRule:'Content divider', footerPanel:'Footer panel', footerBacking:'Footer background & border', footerRarity:'Rarity symbol', setBadge:'Set Badge', badgeRarity:'Badge rarity', badgeIcon:'Badge set symbol', badgeCode:'Badge abbreviation', badgeNumber:'Card number', footerLine:'Footer divider',
     artist:'Credits & source', footer:'Set Abbrev', setIcon:'Set Symbol', number:'Card number',
     foilImprint:'Foil pattern imprint',
     episodeBadge:'Cassette badge', symbols:'Legacy symbols', stats:'Legacy stats'

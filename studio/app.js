@@ -495,7 +495,9 @@ function applyStartingDesign(card,id,designId){
   card.collectionFooterMode='shared';
   MNC_OUTER_BORDER.applyStartingBand(card);
   applyTypeDesignPreset(card,id,{designId});
-  if(front.footerMode(card)!=='custom'||front.footerSettingsFor(state,mode).useForNewCards)card.collectionFooterMode=mode;
+  const footer=front.footerSettingsFor(state,mode);
+  if(front.footerMode(card)!=='custom'||footer.useForNewCards)card.collectionFooterMode=mode;
+  if(footer.newCardPolicy&&!footer.useForNewCards&&front.usesSharedFooter(card))front.setFooterMode(card,'custom',{copyShared:true});
 }
 
 const cardTypeDefaultLayout=['template','titlePosition','creditPosition','microPosition','layers','useHandGlyphs',

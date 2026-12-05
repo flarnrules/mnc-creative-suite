@@ -75,12 +75,13 @@ globalThis.MNC_SYMBOLS = (() => {
   function cardSymbol(project,card,place='type') {
     const collection=place==='collection', id=collection?'collection':MNC_SET_PLAN.profileFor(card);
     const promo=collection&&MNC_CARD_METADATA.isPromo(card,project.catalogCollections?.[card.collectionId]);
-    if(promo&&MNC_FRONT.footerMode(card)==='character')return {symbol:{...defaults(id),source:'builtin'},id};
+    const footer=collection?MNC_FRONT.footerMode(card):'custom';
     const policy=card[collection?'collectionSymbolMode':'typeSymbolMode'];
     if(policy==='hidden')return {symbol:{...defaults(id),source:'hidden'},id};
     const override=card[collection?'collectionSymbol':'typeSymbol'];
     if(override)return {symbol:normalize(override,id),id};
-    const standard=promo?typeMark(project,MNC_SET_PLAN.profileFor(card)):profileSymbol(project,id);
+    const footerSymbol=collection&&footer!=='custom'?MNC_FRONT.footerSettingsFor(project,footer)?.symbol:null;
+    const standard=footerSymbol?normalize(footerSymbol,id):promo&&footer==='character'?{...defaults(id),source:'builtin'}:promo?typeMark(project,MNC_SET_PLAN.profileFor(card)):profileSymbol(project,id);
     if(policy==='standard')return {symbol:standard,id};
     const assetId=collection?card.setGlyphAsset:card.typeIconAsset;
     const glyph=collection?card.setGlyph:MNC_CARD_METADATA.customIcon(card);

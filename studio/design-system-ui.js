@@ -638,11 +638,12 @@
     $('sharedFooterTitle').textContent=character?'Character footer':'Project-wide footer';
     $('sharedFooterSummary').textContent=`${linked} of ${cards.length} saved ${character?'Character ':''}cards use this layout. `+
       (allNew?(character?'All new Character cards use it.':'All new cards use it.'):
-        character?'Save this layout to make it the default for every new Character.':'Link all cards to make this the project-wide default.');
-    $('sharedFooterEditLayout').textContent=character?'Edit Character footer':'Edit shared footer layout';
-    $('sharedFooterApplyAll').textContent=character?'Use on saved Character cards':'Use shared footer on all cards';
-    $('sharedFooterApplyAll').disabled=allNew&&linked===cards.length;
-    $('sharedFooterEditMark').hidden=character;
+        'New-card default is set in the footer default editor.');
+    $('sharedFooterEditLayout').textContent=character?'Edit Character footer default':'Edit project footer default';
+    $('sharedFooterApplyAll').textContent=character?'Link existing Character cards to default…':'Link existing cards to project default…';
+    $('sharedFooterApplyAll').disabled=linked===cards.length;
+    $('sharedFooterEditMark').hidden=false;
+    $('sharedFooterEditMark').textContent='Edit default set symbol';
     $('sharedFooterUndo').hidden=footerUndo?.project!==state;
     paintSharedFooter().catch(console.error);
   }
@@ -683,17 +684,15 @@
   };
   $('sharedFooterLayout').onchange=()=>{setStatus('sharedFooterStatus','');renderSharedFooter();};
   $('sharedFooterPreviewType').onchange=()=>{syncFooterConnection();paintSharedFooter().catch(console.error);};
-  $('sharedFooterEditMark').onclick=()=>openProfile('collection','glyphs');
+  $('sharedFooterEditMark').onclick=()=>window.MNC_editSharedFooter($('sharedFooterPreviewType').value,'badgeIcon',null,selectedFooterLayout());
   $('sharedFooterApplyAll').onclick=()=>{
     const mode=selectedFooterLayout();
     const cards=state.cards.filter(card=>footerScopeMatches(mode,card)&&front.footerMode(card)!==mode);
-    footerUndo={project:state,mode,useForNewCards:state.sharedFooter.useForNewCards,characterDefault:state.characterFooter.useForNewCards,
+    if(!cards.length||!confirm('Link '+cards.length+' existing cards to this footer? New-card defaults remain unchanged.'))return;
+    footerUndo={project:state,mode,
       cards:cards.map(card=>[card.id,card.collectionFooterMode,card.catalogEdits?.collectionFooterMode])};
     cards.forEach(card=>front.setFooterMode(card,mode));
-    if(mode==='shared')state.sharedFooter.useForNewCards=true;
-    state.characterFooter.useForNewCards=mode==='character';
-    setStatus('sharedFooterStatus',mode==='character'?'Character footer applied to saved and future Character cards.':
-      'Project-wide footer applied to saved and future cards.');
+    setStatus('sharedFooterStatus','Linked '+cards.length+' existing cards. New-card defaults unchanged.');
     persist();renderSharedFooter();
   };
   $('sharedFooterUndo').onclick=()=>{
@@ -708,8 +707,6 @@
         else card.catalogEdits.collectionFooterMode=catalogMode;
       }
     }
-    state.sharedFooter.useForNewCards=footerUndo.useForNewCards;
-    state.characterFooter.useForNewCards=footerUndo.characterDefault;
     footerUndo=null;setStatus('sharedFooterStatus','Restored the previous footer choices.');
     persist();renderSharedFooter();
   };
