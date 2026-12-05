@@ -13,7 +13,22 @@ globalThis.MNC_MOVIE_DATA=(()=>{
  ['movieTrivia','Trivia',['triviaQuestion','triviaWinner'],17],
  ['movieRule','Special rule',[],18]
  ].map(([id,label,fields,size])=>({id,label,fields,size}));
- const names={film:'Film title',year:'Release year',runtime:'Runtime (minutes)',director:'Director',genre:'Genre / category',season:'Season',episode:'Episode',week:'Week',date:'Episode date',picker:'Picked by',mncAverage:'MNC average / 5',groupAverage:'Group average / 5',totalUnits:'Total rating units',imdb:'IMDb / 10',rtCritics:'RT critics (%)',rtAudience:'RT audience (%)',metacritic:'Metacritic / 100',metaUser:'Metacritic user / 10',criticBenchmark:'Critic benchmark / 5',memberRatings:'Member ratings (Name: score, one per line)',criticDifference:'Difference from critics',minRating:'Minimum score',maxRating:'Maximum score',stdDev:'Standard deviation',groupEfficiency:'Group efficiency',jupieVotes:'Jupie votes',ratingUnit:'Rating unit',awards:'Awards (one per line)',triviaQuestion:'Trivia question',triviaWinner:'Trivia winner'};
+ const names={film:'Film title',year:'Release year',runtime:'Runtime (minutes)',director:'Director',producer:'Producer',writer:'Writer',cinematographer:'Cinematographer',composer:'Composer',studio:'Production studio',cast:'Principal cast',genre:'Genre / category',season:'Season',episode:'Episode',week:'Week',date:'Episode date',picker:'Picked by',mncAverage:'MNC average / 5',groupAverage:'Group average / 5',totalUnits:'Total rating units',imdb:'IMDb / 10',rtCritics:'RT critics (%)',rtAudience:'RT audience (%)',metacritic:'Metacritic / 100',metaUser:'Metacritic user / 10',criticBenchmark:'Critic benchmark / 5',memberRatings:'Member ratings (Name: score, one per line)',criticDifference:'Difference from critics',minRating:'Minimum score',maxRating:'Maximum score',stdDev:'Standard deviation',groupEfficiency:'Group efficiency',jupieVotes:'Jupie votes',ratingUnit:'Rating unit',awards:'Awards (one per line)',triviaQuestion:'Trivia question',triviaWinner:'Trivia winner'};
+ const productionFields=[{"key":"director","label":"Director","short":"DIR.","id":"movieCreditDirector"},{"key":"producer","label":"Producer","short":"PROD.","id":"movieCreditProducer"},{"key":"writer","label":"Writer","short":"WRITTEN BY","id":"movieCreditWriter"},{"key":"cinematographer","label":"Cinematographer","short":"DP","id":"movieCreditCinematographer"},{"key":"composer","label":"Composer","short":"MUSIC","id":"movieCreditComposer"},{"key":"studio","label":"Production studio","short":"STUDIO","id":"movieCreditStudio"},{"key":"cast","label":"Principal cast","short":"CAST","id":"movieCreditCast"}];
+ function normalizeCredits(v){
+   if(!v||typeof v!=='object')return undefined;
+   return {mode:['production','combined','original'].includes(v.mode)?v.mode:'production',visible:productionFields.filter(x=>(Array.isArray(v.visible)?v.visible:['director','producer','writer']).includes(x.key)).map(x=>x.key),labels:v.labels!==false};
+ }
+ function creditSettings(c){
+   return normalizeCredits(MNC_FRONT.effective(c).movieCredits)||normalizeCredits({mode:active(c)?'production':'original'});
+ }
+ function editCredits(c,fn){const next=creditSettings(c);fn(next);MNC_FRONT.editable(c).movieCredits=normalizeCredits(next);}
+ function creditRows(c){
+   if(c.family!=='Movie')return [];
+   const d=creditSettings(c),v=values(c);
+   if(d.mode==='original')return [];
+   return productionFields.filter(x=>d.visible.includes(x.key)&&v[x.key]).map(x=>({id:x.id,name:v[x.key],label:d.labels?x.short:''}));
+ }
  const keys=Object.keys(names),long=new Set(['memberRatings','ratingUnit','awards','triviaQuestion']);
  const collector=['movieFilm','movieEpisode','movieAverage','movieExternal','movieUnit','movieAwards','movieRule'];
  const clean=(v,max=500)=>typeof v==='string'||typeof v==='number'?String(v).trim().slice(0,max):'';
@@ -75,7 +90,7 @@ globalThis.MNC_MOVIE_DATA=(()=>{
  function content(c,id,v=values(c)){
    v={...v};for(const k of displayKeys)v[k]=displayNum(v[k]||'');
    switch(id){
-   case 'movieFilm':return [join(v.year,suf(v.runtime,' min'),v.genre),pre('Dir. ',v.director)].filter(Boolean);
+   case 'movieFilm':return [join(v.year,suf(v.runtime,' min'),v.genre),creditRows(c).some(r=>r.id==='movieCreditDirector')?'':pre('Dir. ',v.director)].filter(Boolean);
    case 'movieEpisode':return [join(pre('S',v.season),pre('EP ',v.episode),pre('WK ',v.week)),join(v.date,pre('Pick: ',v.picker))].filter(Boolean);
    case 'movieAverage':return v.mncAverage?[suf(v.mncAverage,'/5'),join(v.groupAverage?'Group '+v.groupAverage+'/5':'',suf(v.totalUnits,' units'))].filter(Boolean):[join(v.groupAverage?'Group '+v.groupAverage+'/5':'',suf(v.totalUnits,' units'))].filter(Boolean);
    case 'movieExternal':return [join(v.imdb?'IMDb '+v.imdb+'/10':'',v.criticBenchmark?'Critics '+v.criticBenchmark+'/5':''),join(pre('RT ',suf(v.rtCritics,'%')),pre('Aud ',suf(v.rtAudience,'%'))),join(pre('Meta ',suf(v.metacritic,'/100')),pre('User ',suf(v.metaUser,'/10')))].filter(Boolean);
@@ -194,5 +209,5 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    if(!preview){const manual=el('details');manual.dataset.movieManual='';manual.open=!!manualOpen;manual.append(el('summary','Edit individual movie data values'));host.append(manual);const v=values(c);
      for(const k of keys){const control=el(long.has(k)?'textarea':'input');control.value=v[k];label(manual,names[k],control);control.onchange=()=>mutate(card=>override(card,k,control.value));}}
  }
- return {definitions,names,keys,long,normalizeDesign,design,active,editDesign,values,link,override,resetField,applyPreset,restoreLayout,content,positions,styleBlock,paintBlock,addLayers,normalizeLibrary,library,findRecord,readWorkbook,importFile,renderPanel};
+ return {definitions,names,keys,long,productionFields,normalizeCredits,creditSettings,editCredits,creditRows,normalizeDesign,design,active,editDesign,values,link,override,resetField,applyPreset,restoreLayout,content,positions,styleBlock,paintBlock,addLayers,normalizeLibrary,library,findRecord,readWorkbook,importFile,renderPanel};
 })();

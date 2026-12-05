@@ -1,0 +1,3 @@
+# v0.10.05 — Movie production credits
+
+Movie Data cards now support compact film production credits in the existing bottom-left attribution block, with Director, Producer and Writer selected by default and optional Cinematographer, Composer, Studio and Principal Cast. Credits & source provides display modes, per-field visibility, direct entry and per-line typography. Known linked director data is reused; no missing credits are fabricated. Blank production credits fall back to original attribution; existing art credits are preserved. Legacy Movie designs retain original credits unless explicitly changed. No private data is published.

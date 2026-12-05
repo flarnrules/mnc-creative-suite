@@ -675,8 +675,26 @@
       ['film','Film',attribution.film],['episode','Episode',card.episode],['picker','Picked by',card.picker]]){
       input(host,label,value,(c,value)=>editCardFields(c,{[key]:value}),{live:true});
     }
+    const m=MNC_MOVIE_DATA;
+    if(card.family==='Movie'){
+      const cfg=m.creditSettings(card),v=m.values(card),production=fields('Film production credits');
+      input(production,'Footer content',cfg.mode,(c,v)=>m.editCredits(c,x=>{x.mode=v;}),{choices:[['production','Film credits'],['combined','Film credits + episode'],['original','Original credits & source']],refresh:true});
+      production.append(node('p','Director follows the linked episode when recorded. Other credits can be entered here. Blank fields are omitted. Existing illustration and concept credits are preserved.','ld-muted'));
+      if(cfg.mode!=='original'){
+        input(production,'Show credit labels',cfg.labels,(c,v)=>m.editCredits(c,x=>{x.labels=v;}),{type:'checkbox',refresh:true});
+        for(const item of m.productionFields){
+          input(production,'Show '+item.label,cfg.visible.includes(item.key),(c,v)=>m.editCredits(c,x=>{x.visible=m.productionFields.filter(k=>k.key===item.key?v:x.visible.includes(k.key)).map(k=>k.key);}),{type:'checkbox',refresh:true});
+          if(cfg.visible.includes(item.key)){
+            if(!typeDraft){
+              input(production,item.label,v[item.key],(c,value)=>m.override(c,item.key,value),{refresh:true});
+              if(Object.hasOwn(card.movieData?.overrides||{},item.key))action(production,'Restore database '+item.label,()=>change(c=>m.resetField(c,item.key),{sync:true}));
+            }else production.append(node('p','Preview: '+(v[item.key]||'No recorded '+item.label.toLowerCase()),'ld-muted'));
+          }
+        }
+      }
+    }
     const style=fields('Typography');
-    const options=['artist','concept','actor','film','episode'].map(key=>[key,front.textFields[key][0]]);
+    const options=['artist','concept','actor','film','episode',...(card.family==='Movie'?m.productionFields.map(x=>x.id):[])].map(key=>[key,front.textFields[key][0]]);
     const follow=node('div');
     const control=input(style,'Credit line','artist',()=>{}, {choices:options});
     style.append(follow);

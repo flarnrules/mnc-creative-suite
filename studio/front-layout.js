@@ -36,6 +36,13 @@ globalThis.MNC_FRONT = (() => {
     actor: ['Actor credit','artist',16],
     film: ['Film title','artist',15],
     episode: ['Episode / picker','artist',14],
+    movieCreditDirector: ['Director','artist',14],
+    movieCreditProducer: ['Producer','artist',14],
+    movieCreditWriter: ['Writer','artist',14],
+    movieCreditCinematographer: ['Cinematographer','artist',14],
+    movieCreditComposer: ['Composer','artist',14],
+    movieCreditStudio: ['Production studio','artist',14],
+    movieCreditCast: ['Principal cast','artist',14],
     edition: ['Collection / edition / card number','footer',17],
     number: ['Card number','number',36],
     source: ['Episode / picker (previous layout)','footer',15],
@@ -157,6 +164,7 @@ globalThis.MNC_FRONT = (() => {
     const next={offsets,text};
     if(value?.footerTreatment)next.footerTreatment=footerTreatment(value.footerTreatment);
     const movieDataDesign=globalThis.MNC_MOVIE_DATA?.normalizeDesign(value?.movieDataDesign);if(movieDataDesign)next.movieDataDesign=movieDataDesign;
+    const movieCredits=globalThis.MNC_MOVIE_DATA?.normalizeCredits(value?.movieCredits);if(movieCredits)next.movieCredits=movieCredits;
     if (['stacked','line','byline','hidden'].includes(value?.creditMode)) next.creditMode=value.creditMode;
     if (['left','center','right'].includes(value?.creditAlign)) next.creditAlign=value.creditAlign;
     if (typeof value?.creditLabel==='string') next.creditLabel=value.creditLabel.slice(0,32);
@@ -367,9 +375,15 @@ globalThis.MNC_FRONT = (() => {
       const name=rows.map(row=>[row.label,row.name].filter(Boolean).join(' ')).join(' · ');
       rows.splice(0,rows.length,{id:'artist',name,label:''});
     }
-    if(info.film)rows.push({id:'film',name:info.film,label:''});
-    const episode=[info.episode&&'EP '+info.episode,info.picker&&'PICK '+info.picker].filter(Boolean).join(' · ');
-    if(episode)rows.push({id:'episode',name:episode,label:''});
+    const production=c.family==='Movie'?globalThis.MNC_MOVIE_DATA?.creditRows(c)||[]:[];
+    const mode=c.family==='Movie'?globalThis.MNC_MOVIE_DATA?.creditSettings(c)?.mode:'original';
+    // Film credits lead; actual artwork/concept attribution is retained.
+    if(production.length)rows.unshift(...production);
+    if(mode!=='production'||!production.length){
+      if(info.film)rows.push({id:'film',name:info.film,label:''});
+      const episode=[info.episode&&'EP '+info.episode,info.picker&&'PICK '+info.picker].filter(Boolean).join(' · ');
+      if(episode)rows.push({id:'episode',name:episode,label:''});
+    }
 
     let baseline=anchor.y, top=anchor.y-20;
     for(const row of [...rows].reverse()){
