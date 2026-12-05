@@ -1,0 +1,189 @@
+'use strict';
+/* Movie data stays in a project or private local dataset. No private records are bundled on Pages. */
+globalThis.MNC_MOVIE_DATA=(()=>{
+ const definitions=[
+ ['movieFilm','Film details',['film','year','runtime','director','genre'],19],
+ ['movieEpisode','Episode information',['season','episode','week','date','picker'],18],
+ ['movieAverage','MNC average score',['mncAverage','groupAverage','totalUnits'],35],
+ ['movieExternal','External scores',['imdb','rtCritics','rtAudience','metacritic','metaUser','criticBenchmark'],18],
+ ['movieMembers','Individual member ratings',['memberRatings'],17],
+ ['movieAnalytics','Score analytics',['criticDifference','minRating','maxRating','stdDev','groupEfficiency','jupieVotes'],17],
+ ['movieUnit','Rating unit',['ratingUnit'],18],
+ ['movieAwards','Awards & recognition',['awards'],19],
+ ['movieTrivia','Trivia',['triviaQuestion','triviaWinner'],17],
+ ['movieRule','Special rule',[],18]
+ ].map(([id,label,fields,size])=>({id,label,fields,size}));
+ const names={film:'Film title',year:'Release year',runtime:'Runtime (minutes)',director:'Director',genre:'Genre / category',season:'Season',episode:'Episode',week:'Week',date:'Episode date',picker:'Picked by',mncAverage:'MNC average / 5',groupAverage:'Group average / 5',totalUnits:'Total rating units',imdb:'IMDb / 10',rtCritics:'RT critics (%)',rtAudience:'RT audience (%)',metacritic:'Metacritic / 100',metaUser:'Metacritic user / 10',criticBenchmark:'Critic benchmark / 5',memberRatings:'Member ratings (Name: score, one per line)',criticDifference:'Difference from critics',minRating:'Minimum score',maxRating:'Maximum score',stdDev:'Standard deviation',groupEfficiency:'Group efficiency',jupieVotes:'Jupie votes',ratingUnit:'Rating unit',awards:'Awards (one per line)',triviaQuestion:'Trivia question',triviaWinner:'Trivia winner'};
+ const keys=Object.keys(names),long=new Set(['memberRatings','ratingUnit','awards','triviaQuestion']);
+ const collector=['movieFilm','movieEpisode','movieAverage','movieExternal','movieUnit','movieAwards','movieRule'];
+ const clean=(v,max=500)=>typeof v==='string'||typeof v==='number'?String(v).trim().slice(0,max):'';
+ const key=v=>clean(v).toLowerCase().replace(/^the\s+/,'').replace(/\s*\(\d{4}\)$/,'').replace(/[^a-z0-9]/g,'');
+ const color=v=>/^#[0-9a-f]{6}$/i.test(v||'')?v:'';
+ const n=(v,d,a,b)=>Number.isFinite(v)?Math.min(b,Math.max(a,v)):d;
+ const clone=v=>JSON.parse(JSON.stringify(v));
+ function normalizeDesign(v){
+   if(!v||typeof v!=='object')return undefined;
+   const variant=v.variant==='archive'?'archive':'collector',blocks={};
+   for(const {id} of definitions){const x=v.blocks?.[id];if(x)blocks[id]={background:color(x.background),opacity:n(x.opacity,.18,0,1),border:color(x.border),width:n(x.width,0,0,12),padding:n(x.padding,6,0,25),heading:x.heading!==false};}
+   return {enabled:v.enabled!==false,variant,visible:definitions.filter(d=>(Array.isArray(v.visible)?v.visible:variant==='archive'?definitions.map(d=>d.id):collector).includes(d.id)).map(d=>d.id),blocks,memberMode:v.memberMode==='bars'?'bars':'table'};
+ }
+ const design=c=>normalizeDesign(MNC_FRONT.effective(c).movieDataDesign);
+ const active=c=>c?.family==='Movie'&&c.template==='Standard'&&design(c)?.enabled===true;
+ function editDesign(c,fn){const d=design(c)||normalizeDesign({});fn(d);MNC_FRONT.editable(c).movieDataDesign=normalizeDesign(d);}
+ const sanitize=row=>Object.fromEntries(keys.map(k=>[k,clean(row?.[k],long.has(k)?4000:500)]));
+ function normalizeLibrary(raw){
+   if(raw?.format!=='mnc-movie-episodes'||!Array.isArray(raw.episodes)||!raw.episodes.length||raw.episodes.length>5000)throw Error('Choose a valid MNC episode database JSON.');
+   const episodes=raw.episodes.map(sanitize),ids=new Set();
+   for(const row of episodes){if(!/^\d+$/.test(row.episode)||!row.film||ids.has(row.episode))throw Error('Episode IDs must be unique numbers and each film must have a title.');ids.add(row.episode);}
+   return {format:'mnc-movie-episodes',version:1,source:clean(raw.source),episodes:episodes.sort((a,b)=>Number(a.episode)-Number(b.episode))};
+ }
+ const library=p=>p.movieEpisodeLibrary||globalThis.MNC_MOVIE_EPISODES_LOCAL||{episodes:[],source:''};
+ function findRecord(c,p){
+   const rows=library(p).episodes||[];
+   if(c.movieData?.source?.episode)return rows.find(r=>r.episode===c.movieData.source.episode)||null;
+   const ep=clean(c.episode),film=key(c.film||c.title);
+   if(ep){const match=rows.find(r=>r.episode===ep);if(match&&(!film||film===key(match.film)))return match;}
+   const matches=rows.filter(r=>key(r.film)===film);return matches.length===1?matches[0]:null;
+ }
+ function values(c){const src=c.movieData?.source||{},o=c.movieData?.overrides||{},fallback={film:c.film||c.title,episode:c.episode,picker:c.picker};
+ return Object.fromEntries(keys.map(k=>[k,clean(Object.hasOwn(o,k)?o[k]:Object.hasOwn(src,k)?src[k]:fallback[k],long.has(k)?4000:500)]));}
+ function link(c,row,sourceName){
+   const source=sanitize(row);
+   editCardFields(c,{movieData:{version:1,source,sourceName:clean(sourceName),overrides:{...c.movieData?.overrides}},film:source.film+(source.year?' ('+source.year+')':''),episode:source.episode,picker:source.picker});
+   if(!c.title||c.title==='Untitled')editCardFields(c,{title:c.film});
+ }
+ function override(c,k,v){if(keys.includes(k))editCardFields(c,{movieData:{...c.movieData,version:1,overrides:{...c.movieData?.overrides,[k]:clean(v,long.has(k)?4000:500)}}});}
+ function resetField(c,k){const o={...c.movieData?.overrides};delete o[k];editCardFields(c,{movieData:{...c.movieData,version:1,overrides:o}});}
+ function applyPreset(c,variant,p){
+   if(c.family!=='Movie')return;
+   variant=variant==='archive'?'archive':'collector';
+   if(!c.movieLayoutBackup)c.movieLayoutBackup={template:c.template,artWindow:clone(c.artWindow||null),layoutDesign:clone(c.layoutDesign||null),plateHeight:c.frontLayout?.plateHeight??null,oldDesign:clone(c.frontLayout?.movieDataDesign||null)};
+   c.template='Standard';c.artWindow={x:.07,y:.14,w:.86,h:variant==='archive'?.23:.32};
+   const layout=MNC_LAYOUT.editable(c);
+   for(const id of ['art','plate','title','copyRule',...definitions.map(d=>d.id)]){const e=layout.layers[id];if(e){for(const k of ['x','y','w','h','hidden'])delete e[k];MNC_LAYOUT.cleanLayer(c,id);}}
+   layout.artFlow=0;delete layout.contentTop;delete layout.followArt;
+   MNC_FRONT.editable(c).plateHeight=66;
+   const old=design(c);MNC_FRONT.editable(c).movieDataDesign=normalizeDesign({variant,blocks:old?.blocks,memberMode:old?.memberMode});
+   if(!c.movieData?.source){const row=findRecord(c,p);if(row)link(c,row,library(p).source);}
+ }
+ function restoreLayout(c){const b=c.movieLayoutBackup;if(!b){editDesign(c,d=>d.enabled=false);return;}
+ c.template=b.template;if(b.artWindow)c.artWindow=clone(b.artWindow);else delete c.artWindow;if(b.layoutDesign)c.layoutDesign=clone(b.layoutDesign);else delete c.layoutDesign;
+ const f=MNC_FRONT.editable(c);if(b.plateHeight===null)delete f.plateHeight;else f.plateHeight=b.plateHeight;f.movieDataDesign=b.oldDesign||normalizeDesign({enabled:false});delete c.movieLayoutBackup;}
+ const join=(...s)=>s.filter(Boolean).join(' · '),pre=(p,v)=>v?p+v:'',suf=(v,s)=>v?v+s:'';
+ function content(c,id,v=values(c)){
+   switch(id){
+   case 'movieFilm':return [join(v.year,suf(v.runtime,' min'),v.genre),pre('Dir. ',v.director)].filter(Boolean);
+   case 'movieEpisode':return [join(pre('S',v.season),pre('EP ',v.episode),pre('WK ',v.week)),join(v.date,pre('Pick: ',v.picker))].filter(Boolean);
+   case 'movieAverage':return [suf(v.mncAverage,'/5'),join(v.groupAverage?'Group '+v.groupAverage+'/5':'',suf(v.totalUnits,' units'))].filter(Boolean);
+   case 'movieExternal':return [join(v.imdb?'IMDb '+v.imdb+'/10':'',v.criticBenchmark?'Critics '+v.criticBenchmark+'/5':''),join(pre('RT ',suf(v.rtCritics,'%')),pre('Aud ',suf(v.rtAudience,'%'))),join(pre('Meta ',suf(v.metacritic,'/100')),pre('User ',suf(v.metaUser,'/10')))].filter(Boolean);
+   case 'movieMembers':return v.memberRatings.split(/\n/).map(s=>s.trim()).filter(Boolean);
+   case 'movieAnalytics':return [join(pre('Δ critics ',v.criticDifference),v.minRating&&v.maxRating?'Range '+v.minRating+'–'+v.maxRating:''),join(pre('SD ',v.stdDev),pre('Eff. ',v.groupEfficiency),pre('Jupie votes ',v.jupieVotes))].filter(Boolean);
+   case 'movieUnit':return v.ratingUnit?[v.ratingUnit]:[];
+   case 'movieAwards':return v.awards.split(/\n/).map(s=>s.trim()).filter(Boolean);
+   case 'movieTrivia':return [v.triviaQuestion,pre('Winner: ',v.triviaWinner)].filter(Boolean);
+   case 'movieRule':return c.showPower!==false?[clean(c.ruleTitle),clean(c.ruleText||c.effectText,4000)].filter(Boolean):[];
+   default:return [];
+   }
+ }
+ const groups=[['movieFilm','movieEpisode'],['movieAverage','movieExternal'],['movieMembers'],['movieAnalytics'],['movieUnit'],['movieAwards'],['movieTrivia'],['movieRule']];
+ function positions(c,start,end){
+   const d=design(c),v=values(c),rows=groups.map(row=>row.filter(id=>d.visible.includes(id)&&content(c,id,v).length)).filter(row=>row.length);
+   const gap=5,x=52,w=646,available=Math.max(30,end-start-gap*Math.max(0,rows.length-1));
+   const weights=rows.map(row=>Math.max(...row.map(id=>id==='movieAverage'||id==='movieExternal'?1.65:id==='movieMembers'?1.55:id==='movieAwards'?1+Math.min(2,Math.max(0,content(c,id,v).length-1)*.4):1)));
+   const sum=weights.reduce((a,b)=>a+b,0)||1,boxes={};let y=start;
+   rows.forEach((row,i)=>{const h=available*weights[i]/sum,cell=(w-gap*(row.length-1))/row.length;row.forEach((id,j)=>boxes[id]={x:x+j*(cell+gap),y,w:cell,h});y+=h+gap;});
+   for(const {id} of definitions)if(!boxes[id])boxes[id]={x,y:start,w,h:40};return boxes;
+ }
+ const styleBlock=(d,id)=>({background:'',opacity:.18,border:'',width:0,padding:6,heading:true,...d.blocks[id]});
+ function paintBlock(ctx,c,id,rect,lines,theme,d){
+   const def=definitions.find(a=>a.id===id),cfg=styleBlock(d,id),pad=Math.min(cfg.padding,rect.h*.15,rect.w*.12);
+   ctx.save();ctx.beginPath();ctx.rect(rect.x,rect.y,rect.w,rect.h);ctx.clip();
+   if(cfg.background&&cfg.opacity){ctx.save();ctx.globalAlpha*=cfg.opacity;ctx.fillStyle=cfg.background;ctx.fillRect(rect.x,rect.y,rect.w,rect.h);ctx.restore();}
+   if(cfg.width&&cfg.border){ctx.strokeStyle=cfg.border;ctx.lineWidth=cfg.width;ctx.strokeRect(rect.x+cfg.width/2,rect.y+cfg.width/2,Math.max(0,rect.w-cfg.width),Math.max(0,rect.h-cfg.width));}
+   const x=rect.x+pad,w=Math.max(4,rect.w-2*pad),limit=rect.y+rect.h-pad;let y=rect.y+pad;
+   const labelSize=Math.min(13,Math.max(8,rect.h*.22));
+   if(cfg.heading){ctx.font='700 '+labelSize+'px system-ui';ctx.fillStyle=theme.quiet||theme.ink;ctx.textAlign='left';ctx.textBaseline='top';ctx.fillText(def.label.toUpperCase(),x,y,w);y+=labelSize+2;}
+   const spec=MNC_FRONT.style(c,id,{size:def.size,weight:id==='movieAverage'?700:500,color:theme.ink,family:'system-ui',align:'left'});
+   const available=Math.max(0,limit-y),explicit=Number.isFinite(MNC_FRONT.effective(c).text?.[id]?.size),size=explicit?spec.size:Math.min(spec.size,Math.max(8,available/(id==='movieAverage'?1.65:Math.max(1,Math.min(lines.length,3))*1.13)));
+   const setFont=s=>{ctx.font=(spec.italic?'italic ':'')+spec.weight+' '+s+'px '+spec.family;ctx.fillStyle=spec.color;ctx.textBaseline='top';};
+   const align=spec.align||'left',tx=align==='center'?x+w/2:align==='right'?x+w:x;
+   const text=(v,at,s)=>{setFont(s);ctx.textAlign=align;ctx.fillText(v,tx,at,w);};
+   if(id==='movieAverage'&&lines.length){text(lines[0],y,size);y+=size*1.04;if(lines[1]&&y<limit)text(lines[1],y,Math.min(15,size*.5,Math.max(8,limit-y)));}
+   else if(id==='movieAwards'){setFont(size);ctx.textAlign='left';const step=size*1.16;
+     for(const line of lines){if(y+step>limit+1)break;const icon=/jupie.*mark|golden jupie|the jupie|🔭/i.test(line)?'telescope':/cult classic/i.test(line)?1:'diamond';
+       MNC_FRONT.drawRarity(ctx,icon,x+size*.46,y+size*.55,size*.9,spec.color);ctx.fillText(line,x+size*1.12,y,Math.max(4,w-size*1.12));y+=step;}
+   }else if(id==='movieMembers'&&d.memberMode==='bars'){
+     const cols=lines.length>8?3:2,cell=w/cols,count=Math.ceil(lines.length/cols),s=explicit?size:Math.min(size,Math.max(8,available/Math.max(1,count)/1.2));setFont(s);ctx.textAlign='left';
+     lines.forEach((line,i)=>{const xx=x+i%cols*cell,yy=y+Math.floor(i/cols)*s*1.2;if(yy+s>limit)return;const m=line.match(/^(.*):\s*(-?\d+(?:\.\d+)?)$/);if(!m){ctx.fillText(line,xx,yy,cell-4);return;}
+       ctx.fillText(m[1],xx,yy,cell*.43);const bw=cell*.28;ctx.save();ctx.globalAlpha=.22;ctx.fillRect(xx+cell*.46,yy+s*.27,bw,s*.45);ctx.restore();ctx.fillRect(xx+cell*.46,yy+s*.27,bw*Math.min(1,Math.max(0,Number(m[2])/5)),s*.45);ctx.fillText(m[2],xx+cell*.77,yy,cell*.21);});
+   }else{
+     setFont(size);const rows=(id==='movieMembers'?[lines.join('   ·   ')]:lines).flatMap(line=>MNC_FRONT.wrap(ctx,line,w)),step=size*1.17,max=Math.max(0,Math.floor((limit-y)/step+.1));
+     for(let i=0;i<Math.min(max,rows.length);i++)text(i===max-1&&rows.length>max?rows[i]+'…':rows[i],y+i*step,size);
+   }ctx.restore();
+ }
+ function addLayers(scene,ctx,c,{start,end,ink,quiet}){
+   if(!active(c))return false;const d=design(c),v=values(c),boxes=positions(c,start,end);
+   for(const def of definitions){const lines=content(c,def.id,v);scene.add(def.id,boxes[def.id],(paint,rect)=>paintBlock(paint,c,def.id,rect,lines,{ink,quiet},d),{adjustBox:true,empty:!d.visible.includes(def.id)||!lines.length,text:{key:def.id,value:lines.join('\n'),size:def.size,color:ink},foilText:true});}return true;
+ }
+ async function readWorkbook(file){
+   if(file.size>30*1024*1024)throw Error('Workbook exceeds 30 MiB. Import episode JSON instead.');
+   if(!globalThis.JSZip)throw Error('Workbook reader unavailable.');
+   const zip=await JSZip.loadAsync(await file.arrayBuffer());
+   const xml=async path=>{const entry=zip.file(path);if(!entry)return null;if(entry._data?.uncompressedSize>48*1024*1024)throw Error('Worksheet too large.');const s=await entry.async('string');if(s.length>48*1024*1024)throw Error('Worksheet too large.');const d=new DOMParser().parseFromString(s,'application/xml');if(d.getElementsByTagNameNS('*','parsererror').length)throw Error('Invalid workbook XML.');return d;};
+   const list=(el,t)=>Array.from(el?.getElementsByTagNameNS('*',t)||[]),first=(el,t)=>list(el,t)[0];
+   const wb=await xml('xl/workbook.xml'),rels=await xml('xl/_rels/workbook.xml.rels');if(!wb||!rels)throw Error('Missing workbook structure.');
+   const strings=list(await xml('xl/sharedStrings.xml'),'si').map(si=>list(si,'t').map(t=>t.textContent).join(''));
+   const date1904=['1','true'].includes(first(wb,'workbookPr')?.getAttribute('date1904'));
+   const sheet=async name=>{
+     const s=list(wb,'sheet').find(e=>e.getAttribute('name').toLowerCase()===name);if(!s)return [];
+     const id=s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||s.getAttribute('r:id'),target=list(rels,'Relationship').find(r=>r.getAttribute('Id')===id)?.getAttribute('Target');
+     if(!target)throw Error('Missing '+name+' worksheet.');const path=target.startsWith('/')?target.slice(1):'xl/'+target;if(!/^xl\/worksheets\/[a-zA-Z0-9_.-]+\.xml$/.test(path))throw Error('Unexpected worksheet path.');
+     const rows=list(first(await xml(path),'sheetData'),'row');if(rows.length>12000)throw Error('Too many worksheet rows.');
+     return rows.map(r=>{const out={};for(const c of list(r,'c')){const col=c.getAttribute('r')?.match(/^[A-Z]+/)?.[0];if(!col)continue;const t=c.getAttribute('t'),raw=first(c,'v')?.textContent||'',v=t==='e'?'':t==='s'&&raw!==''?strings[Number(raw)]||'':t==='inlineStr'?list(c,'t').map(t=>t.textContent).join(''):raw;if(v!=='')out[col]=v;}return out;});
+   };
+   const rows=await sheet('mnc'),awards=await sheet('jupies'),h=rows.find(r=>r.A==='FILM NAME'&&r.K==='Ep.');if(!h||h.O!=='Film Length'||h.BB!=='Average Score')throw Error('MNC workbook column layout not recognized. Import episode JSON instead.');
+   const fields={film:'A',year:'N',runtime:'O',director:'BS',genre:'S',episode:'K',season:'M',week:'L',picker:'G',ratingUnit:'BN',triviaQuestion:'BP',triviaWinner:'BQ'};
+   const nums={mncAverage:'BB',groupAverage:'BC',criticBenchmark:'AC',criticDifference:'BD',groupEfficiency:'BG',minRating:'BH',maxRating:'BI',stdDev:'BJ',totalUnits:'BM',imdb:'T',metaUser:'X',jupieVotes:'BR'};
+   const number=v=>v!==undefined&&v!==''&&Number.isFinite(Number(v))?Number(v):null,fmt=v=>number(v)===null?'':String(Math.round((number(v)+Number.EPSILON)*100)/100),pct=v=>number(v)===null?'':String(Math.round(number(v)*100));
+   const ratings=['AF','AG','AH','AI','AJ','AK','AL','AM','AN','AO','AP','AQ','AR','AS','AT','AU','AV','AW','AX','AY','AZ','BA'];
+   const episodes=rows.filter(r=>r.A&&/^\d+$/.test(r.K||'')).map(r=>{
+     const v=Object.fromEntries(Object.entries(fields).map(([k,c])=>[k,r[c]||'']));for(const [k,c] of Object.entries(nums))v[k]=fmt(r[c]);for(const [k,c] of [['rtCritics','U'],['rtAudience','V'],['metacritic','W']])v[k]=pct(r[c]);
+     const dt=number(r.I);v.date=dt!==null&&dt>0&&dt<100000?new Date((Math.floor(dt)+(date1904?1462:0)-25569)*86400000).toISOString().slice(0,10):'';
+     v.memberRatings=ratings.filter(c=>h[c]&&number(r[c])!==null).map(c=>h[c]+': '+fmt(r[c])).join('\n');
+     const found=[];if((r.B||'').includes('🔭'))found.push('Jupie mark (recorded)');if(r.AE)found.push('MNC Cult Classic Mark of Approval');
+     for(const a of awards)if(a.C&&a.B===r.M&&key(a.D)===key(r.A))found.push(a.C);v.awards=[...new Set(found)].join('\n');return v;
+   });
+   return normalizeLibrary({format:'mnc-movie-episodes',version:1,source:file.name+' — cached mnc and jupies values',episodes});
+ }
+ async function importFile(file){const data=/\.xls[mx]$/i.test(file.name)?await readWorkbook(file):normalizeLibrary(JSON.parse(await file.text()));state.movieEpisodeLibrary=data;persist();return data;}
+ function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;}
+ function button(host,label,fn){const b=el('button',label);b.type='button';b.onclick=fn;host.append(b);return b;}
+ function label(host,text,control){const l=el('label',text,'label');l.append(control);host.append(l);return control;}
+ function renderPanel(host,c,{mutate,refresh,preview=false,openLayout,openLayer}={}){
+   host.replaceChildren();const d=design(c),lib=library(state);
+   host.append(el('p',active(c)?'Movie data layout · '+(d.variant==='archive'?'Archive':'Collector'):'Choose a Movie data layout. Artwork and content are retained.','muted'));
+   const buttons=el('div',null,'buttonbar');host.append(buttons);
+   for(const [variant,title] of [['collector','Movie Collector'],['archive','Movie Archive']])button(buttons,title,()=>{if(confirm('Apply '+title+'? Artwork/title and movie-data positions will reset. Prior layout can be restored.'))mutate(card=>applyPreset(card,variant,state));});
+   if(d?.enabled||c.movieLayoutBackup)button(buttons,'Restore prior layout',()=>{if(confirm('Restore prior layout geometry? Movie data remains saved.'))mutate(restoreLayout);});
+   if(openLayout)button(buttons,'Open Layout Designer',openLayout);
+   if(!preview){
+     const status=el('p',(lib.episodes?.length||0)+' episodes available. '+(lib.source||'Import the private episode database or MNC workbook.'),'muted');host.append(status);
+     const file=el('input');file.type='file';file.accept='.json,.xlsx,.xlsm';label(host,'Import episode JSON / MNC workbook',file);
+     file.onchange=async()=>{const f=file.files[0];if(!f)return;file.disabled=true;try{await importFile(f);refresh?.();}catch(e){status.textContent=e.message;}finally{file.disabled=false;}};
+     const search=el('input');search.placeholder='Search film, season or episode';label(host,'Find episode',search);
+     const select=el('select');label(host,'Episode',select);const candidate=findRecord(c,state);
+     const rebuild=()=>{const q=search.value.trim().toLowerCase();select.replaceChildren();const blank=el('option','Choose an episode…');blank.value='';select.append(blank);
+       for(const row of (lib.episodes||[]).filter(r=>!q||('ep '+r.episode+' season '+r.season+' '+r.film+' '+r.year).toLowerCase().includes(q))){const opt=el('option','EP '+row.episode+' · '+row.film+(row.year?' ('+row.year+')':'')+' · S'+(row.season||'?'));opt.value=row.episode;select.append(opt);}if(candidate&&[...select.options].some(o=>o.value===candidate.episode))select.value=candidate.episode;};
+     rebuild();search.oninput=rebuild;
+     button(host,c.movieData?.source?'Link / refresh selected episode':'Link selected episode',()=>{const row=(lib.episodes||[]).find(r=>r.episode===select.value);if(!row){status.textContent='Choose an episode first.';return;}if(c.movieData?.source&&c.movieData.source.episode!==row.episode&&!confirm('Link a different episode? Manual overrides are retained.'))return;mutate(card=>link(card,row,lib.source));});
+     host.append(el('p',c.movieData?.source?'Linked snapshot: EP '+c.movieData.source.episode+' · '+c.movieData.source.film+' · '+(c.movieData.sourceName||'MNC database'):'No episode linked. Manual data can still be entered.','muted'));
+     if(Object.keys(c.movieData?.overrides||{}).length)button(host,'Reset all data overrides…',()=>{if(confirm('Restore all database values on this card?'))mutate(card=>editCardFields(card,{movieData:{...card.movieData,overrides:{}}}));});
+   }else host.append(el('p','Layout draft: only geometry, visibility and styling are saved as defaults.','muted'));
+   if(d?.enabled){host.append(el('h4','Visible data blocks'));for(const def of definitions){const row=el('div',null,'buttonbar'),cb=el('input');cb.type='checkbox';cb.checked=d.visible.includes(def.id);const l=el('label',def.label,'toggle');l.prepend(cb);row.append(l);host.append(row);
+     cb.onchange=()=>mutate(card=>editDesign(card,x=>{x.visible=definitions.filter(a=>a.id===def.id?cb.checked:x.visible.includes(a.id)).map(a=>a.id);}));
+     if(openLayer)button(row,'Edit',()=>openLayer(def.id));}}
+   if(!preview){const manual=el('details');manual.append(el('summary','Edit individual movie data values'));host.append(manual);const v=values(c);
+     for(const k of keys){const control=el(long.has(k)?'textarea':'input');control.value=v[k];label(manual,names[k],control);control.onchange=()=>mutate(card=>override(card,k,control.value));}}
+ }
+ return {definitions,names,keys,long,normalizeDesign,design,active,editDesign,values,link,override,resetField,applyPreset,restoreLayout,content,positions,styleBlock,paintBlock,addLayers,normalizeLibrary,library,findRecord,readWorkbook,importFile,renderPanel};
+})();
