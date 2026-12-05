@@ -610,6 +610,7 @@
     const token=++footerPreviewRevision,id=$('sharedFooterPreviewType').value;
     const card=window.MNC_typePreviewCard?.(id)||draftFor(id);
     card.collectionFooterMode=selectedFooterLayout();
+    card.collectionSymbol=null;card.collectionSymbolMode='standard';
     const image=await cardCanvas(card,{rounded:true});
     if(token!==footerPreviewRevision||$('sharedFooterPanel').hidden)return;
     const canvas=$('sharedFooterPreview'),ctx=canvas.getContext('2d');
