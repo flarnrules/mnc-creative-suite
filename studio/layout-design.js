@@ -20,6 +20,16 @@ globalThis.MNC_LAYOUT = (() => {
     movieAwards:'Awards & recognition',
     movieTrivia:'Trivia',
     movieRule:'Movie special rule',
+    movieScoreGrid:'Score grid',
+    movieMarks:'Movie symbols',
+    movieCustom1:'Custom group 1',
+    movieCustom2:'Custom group 2',
+    movieCustom3:'Custom group 3',
+    movieCustom4:'Custom group 4',
+    movieCustom5:'Custom group 5',
+    movieCustom6:'Custom group 6',
+    movieCustom7:'Custom group 7',
+    movieCustom8:'Custom group 8',
     episodeBadge:'Cassette badge', symbols:'Legacy symbols', stats:'Legacy stats'
   };
   const geometryKeys=['x','y','w','h'];

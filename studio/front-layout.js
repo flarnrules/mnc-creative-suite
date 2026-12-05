@@ -56,7 +56,17 @@ globalThis.MNC_FRONT = (() => {
     movieUnit: ['Rating unit','rule',18],
     movieAwards: ['Awards & recognition','rule',19],
     movieTrivia: ['Trivia','rule',17],
-    movieRule: ['Movie special rule','rule',18]
+    movieRule: ['Movie special rule','rule',18],
+    movieScoreGrid: ['Score grid','rule',28],
+    movieMarks: ['Movie symbols','rule',22],
+    movieCustom1: ['Custom group 1','rule',18],
+    movieCustom2: ['Custom group 2','rule',18],
+    movieCustom3: ['Custom group 3','rule',18],
+    movieCustom4: ['Custom group 4','rule',18],
+    movieCustom5: ['Custom group 5','rule',18],
+    movieCustom6: ['Custom group 6','rule',18],
+    movieCustom7: ['Custom group 7','rule',18],
+    movieCustom8: ['Custom group 8','rule',18]
   };
   const defaults = {
     game:{plateWidth:656,plateHeight:62,plateStrokeWidth:1,creditMode:'byline'},

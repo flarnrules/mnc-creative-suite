@@ -1147,7 +1147,7 @@
 
   let movieOverview=false;
   function movieFields(layer,card){
-    const m=MNC_MOVIE_DATA,d=m.design(card),def=m.definitions.find(x=>x.id===layer.id),v=m.values(card);
+    const m=MNC_MOVIE_DATA,d=m.design(card),def=m.blockDefs(d).find(x=>x.id===layer.id),v=m.values(card);
     if(!def||!d)return;
     const host=fields(typeDraft?'Preview data':'Content · '+def.label);
     if(!typeDraft){
@@ -1168,6 +1168,19 @@
     const style=m.styleBlock(d,def.id),panel=fields('Block appearance');
     const set=(c,k,v)=>m.editDesign(c,x=>{x.blocks[def.id]={...m.styleBlock(x,def.id),[k]:v};});
     input(panel,'Heading',style.heading,(c,v)=>set(c,'heading',v),{type:'checkbox',refresh:true});
+    input(panel,'Heading text',style.headingText??def.label,(c,v)=>set(c,'headingText',v),{refresh:true});
+    action(panel,'Restore original heading',()=>change(c=>set(c,'headingText',m.definitions.find(x=>x.id===def.id).label),{sync:true}));
+    if(m.customIds.includes(def.id)){
+      const group=fields('Group fields');
+      input(group,'Show field labels',d.custom[def.id].labels,(c,v)=>m.editDesign(c,x=>{x.custom[def.id].labels=v;}),{type:'checkbox',refresh:true});
+      for(const key of m.keys)input(group,m.names[key],d.custom[def.id].fields.includes(key),(c,v)=>m.editDesign(c,x=>{x.custom[def.id].fields=m.keys.filter(k=>k===key?v:x.custom[def.id].fields.includes(k));}),{type:'checkbox',refresh:true});
+      action(group,'Remove custom group…',()=>{if(confirm('Remove this group? Movie data values are retained.'))change(c=>{m.editDesign(c,x=>{delete x.custom[def.id];delete x.blocks[def.id];x.visible=x.visible.filter(id=>id!==def.id);});delete c.frontLayout?.text?.[def.id];delete c.layoutDesign?.layers?.[def.id];if(c.layoutDesign?.order)c.layoutDesign.order=c.layoutDesign.order.filter(id=>id!==def.id);},{sync:true});});
+    }
+    if(def.id==='movieMarks'){
+      const marks=fields('Movie symbols');
+      for(const [key,label] of [['jupie','Jupie telescope'],['cult','Cult Classic star'],['award','Other award diamond'],['access','Film-link key']])input(marks,label,d.marks[key],(c,v)=>m.editDesign(c,x=>{x.marks[key]=v;}),{type:'checkbox',refresh:true});
+      marks.append(node('p','Award symbols follow recorded award text. The key denotes film-linked item eligibility; it is not an award or automatic gameplay effect.','ld-muted'));
+    }
     input(panel,'Background',style.background||'#101820',(c,v)=>set(c,'background',v),{type:'color',live:true});
     action(panel,'Transparent background',()=>change(c=>set(c,'background',''),{sync:true}));
     input(panel,'Background opacity',style.opacity,(c,v)=>set(c,'opacity',v),{type:'range',min:0,max:1,step:.01,live:true});
