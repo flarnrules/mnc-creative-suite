@@ -169,7 +169,7 @@ globalThis.MNC_MOVIE_DATA=(()=>{
  function positions(c,start,end){
    const d=design(c),v=values(c),rows=groups.map(row=>row.filter(id=>d.visible.includes(id)&&content(c,id,v).length)).filter(row=>row.length);
    const gap=5,x=52,w=646,available=Math.max(30,end-start-gap*Math.max(0,rows.length-1));
-   const weights=rows.map(row=>Math.max(...row.map(id=>id==='movieScoreGrid'?3.3:id==='movieMarks'?.85:id==='movieAverage'||id==='movieExternal'?1.65:id==='movieMembers'?(d.memberMode==='segments'?Math.max(2.5,Math.ceil(content(c,id,v).length/2)*.68):1.55):id==='movieAwards'?1+Math.min(2,Math.max(0,content(c,id,v).length-1)*.4):1)));
+   const weights=rows.map(row=>Math.max(...row.map(id=>id==='movieScoreGrid'?3.3:id==='movieMarks'?.85:id==='movieAverage'||id==='movieExternal'?1.65:id==='movieMembers'?(d.memberMode==='segments'?Math.max(6.4,content(c,id,v).length*.72):1.55):id==='movieAwards'?1+Math.min(2,Math.max(0,content(c,id,v).length-1)*.4):1)));
    const sum=weights.reduce((a,b)=>a+b,0)||1,boxes={};let y=start;
    rows.forEach((row,i)=>{const h=available*weights[i]/sum,cell=(w-gap*(row.length-1))/row.length;row.forEach((id,j)=>boxes[id]={x:x+j*(cell+gap),y,w:cell,h});y+=h+gap;});
    for(const {id} of definitions)if(!boxes[id])boxes[id]={x,y:start,w,h:40};return boxes;
@@ -210,24 +210,29 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    return Array.from({length:5},(_,i)=>Math.min(1,Math.max(0,n-i)));
  }
  function paintMemberSegments(ctx,lines,r,spec,theme){
-   if(!lines.length||r.h<=0)return;
-   const cols=lines.length<=5?1:2,rows=Math.ceil(lines.length/cols),gutter=14,cell=(r.w-gutter*(cols-1))/cols,rh=r.h/rows;
-   const font=Math.min(spec.size,Math.max(5,rh*.58)),barH=Math.max(2,rh*.57),nameW=cell*.37,scoreW=cell*.13,barW=cell-nameW-scoreW-8,gap=Math.min(3,barW*.035),segW=Math.max(1,(barW-4*gap)/5);
-   ctx.save();ctx.textBaseline='middle';ctx.font=spec.weight+' '+font+'px '+spec.family;
-   lines.forEach((line,i)=>{
-     const m=line.match(/^(.*):\s*(-?\d+(?:\.\d+)?)$/),xx=r.x+(i%cols)*(cell+gutter),yy=r.y+(Math.floor(i/cols)+.5)*rh;
-     ctx.fillStyle=spec.color;ctx.textAlign='left';ctx.fillText(m?m[1]:line,xx,yy,Math.max(1,nameW-4));if(!m)return;
-     const parts=ratingSegments(m[2]);if(!parts)return;
-     const bx=xx+nameW;
-     parts.forEach((part,j)=>{
-       const x=bx+j*(segW+gap),top=yy-barH/2;
-       ctx.save();ctx.globalAlpha*=.18;ctx.fillRect(x,top,segW,barH);ctx.restore();
-       if(part>0){ctx.fillRect(x,top,segW*part,barH);if(barH>=7){ctx.save();ctx.globalAlpha*=.22;ctx.fillStyle=theme.quiet||'#ffffff';ctx.fillRect(x,top+1,segW*part,1.5);ctx.restore();}}
-       ctx.save();ctx.globalAlpha*=.55;ctx.strokeStyle=spec.color;ctx.lineWidth=.65;ctx.strokeRect(x+.35,top+.35,Math.max(0,segW-.7),Math.max(0,barH-.7));ctx.restore();
-     });
-     ctx.textAlign='right';ctx.fillText(displayNum(m[2]),xx+cell,yy,scoreW);
-   });ctx.restore();
- }
+    if(!lines.length||r.h<=0||r.w<=0)return;
+    const roster=['Sam','Ben','Jordan','Daniel','Kevin','Johnson','Ryan','Jonny Boya','Staud'];
+    const parsed=lines.map(line=>{const m=line.match(/^(.*):\s*(-?\d+(?:\.\d+)?)$/);return {name:m?m[1].trim():line,score:m?m[2]:null};});
+    const byName=new Map(parsed.map(p=>[p.name.toLowerCase(),p]));
+    const rows=roster.map(name=>byName.get(name.toLowerCase())||{name,score:null});
+    for(const p of parsed)if(!roster.some(name=>name.toLowerCase()===p.name.toLowerCase()))rows.push(p);
+    const rh=r.h/rows.length,font=Math.min(spec.size,rh*.78),barH=rh*.82;
+    const nameW=r.w*.25,scoreW=r.w*.10,barW=r.w-nameW-scoreW-8,gap=Math.min(3,barW*.018),segW=(barW-9*gap)/10;
+    if(segW<=0)return;
+    ctx.save();ctx.textBaseline='middle';ctx.font=(spec.italic?'italic ':'')+spec.weight+' '+font+'px '+spec.family;
+    rows.forEach((row,i)=>{
+      const yy=r.y+(i+.5)*rh,top=yy-barH/2,bx=r.x+nameW;
+      ctx.fillStyle=spec.color;ctx.textAlign='left';ctx.fillText(row.name,r.x,yy,Math.max(1,nameW-4));
+      const score=row.score===null?null:Number(row.score);
+      for(let j=0;j<10;j++){
+        const x=bx+j*(segW+gap),part=score===null?0:Math.min(1,Math.max(0,score*2-j));
+        ctx.save();ctx.globalAlpha*=score===null?.07:.18;ctx.fillRect(x,top,segW,barH);ctx.restore();
+        if(part>0)ctx.fillRect(x,top,segW*part,barH);
+        ctx.save();ctx.globalAlpha*=score===null?.2:.55;ctx.strokeStyle=spec.color;ctx.lineWidth=.65;ctx.strokeRect(x+.35,top+.35,Math.max(0,segW-.7),Math.max(0,barH-.7));ctx.restore();
+      }
+      ctx.textAlign='right';ctx.fillText(score===null?'—':displayNum(row.score),r.x+r.w,yy,scoreW);
+    });ctx.restore();
+  }
  function paintScoreGrid(ctx,c,r,spec,theme){
    const v=values(c),gap=4,topH=Math.max(0,(r.h-gap)*.55),bottomH=Math.max(0,r.h-gap-topH);
    const rows=[[['MNC AVG',v.mncAverage,'/5'],['CRITIC BENCHMARK',v.criticBenchmark,'/5']],[['IMDb',v.imdb,'/10'],['RT CRITICS',v.rtCritics,'%'],['RT AUDIENCE',v.rtAudience,'%'],['METACRITIC',v.metacritic,'/100']]];
