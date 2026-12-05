@@ -100,7 +100,7 @@ def install(root):
         meta = json.loads((stage / 'mnc-release.json').read_text(encoding='utf-8'))
         meta.update(version=VERSION, previousVersion=BASE, sourceCommit=COMMIT, localOnly=True)
         (stage / 'mnc-release.json').write_text(json.dumps(meta, indent=2) + '\n', encoding='utf-8')
-        (stage / 'README.md').write_text('MNC v0.10.08 — Project Home, print batches, Back Designer effects and guarded binder fit. Launch mnc_01008.py. Private local resources retained; do not publish the local release.\n', encoding='utf-8')
+        (stage / 'README.md').write_text('MNC v0.10.08 — Cohesive shared footer, editable credit block and compact alignment. Launch mnc_01008.py. Private local resources retained; do not publish the local release.\n', encoding='utf-8')
         stage.rename(target)
         try:
             with launcher.open('x', encoding='utf-8') as out:
