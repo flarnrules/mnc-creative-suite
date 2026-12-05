@@ -1,0 +1,16 @@
+/* Workspace launch / print batch */
+.mnc-launch-dialog{box-sizing:border-box;width:min(1000px,96vw);max-height:94dvh;overflow:auto;padding:24px;color:var(--text,#eee8db);background:#181f21;border:1px solid #536059;border-radius:16px;box-shadow:0 25px 90px #000a}
+.mnc-launch-dialog::backdrop{background:#090d11e6;backdrop-filter:blur(7px)}
+.mnc-launch-head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:18px}
+.mnc-launch-head h1,.mnc-launch-head h2{margin:0 0 6px;font-family:Georgia,serif}.mnc-launch-head h1{font-size:clamp(28px,4vw,46px)}
+.mnc-kicker{font-size:10px;letter-spacing:.17em;font-weight:700;color:#cdb784;margin:0 0 8px}
+.mnc-launch-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.mnc-launch-tile{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:8px;text-align:left;padding:20px;min-height:112px;background:#26322c}
+.mnc-launch-tile:first-child{background:#51452f;border-color:#bba375}.mnc-launch-tile strong{font-size:17px}.mnc-launch-tile span{font-size:12px;font-weight:400;line-height:1.4;color:#d5dbd1}
+.mnc-launch-active{padding:11px 13px;background:#11191a;border:1px solid #43504c;border-radius:8px;margin:12px 0}
+.mnc-home-manager{margin:12px 0}.mnc-home-manager #projectManager{width:100%;box-sizing:border-box}.mnc-home-manager #pmList{display:grid;gap:8px}.mnc-backup-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #43504c}.mnc-backup-row strong,.mnc-backup-row small{display:block;overflow-wrap:anywhere}.mnc-backup-row small,.mnc-print-row small{font-size:11px;color:#aeb9b2;margin-top:3px}
+.mnc-print-controls{display:grid;grid-template-columns:minmax(0,2fr) minmax(100px,1fr) minmax(110px,1fr);gap:8px;margin-bottom:12px}
+.mnc-print-rows{max-height:35dvh;overflow:auto;border:1px solid #43504c;border-radius:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;padding:8px}
+.mnc-print-row{display:flex;align-items:center;gap:9px;padding:9px 5px;border-bottom:1px solid #394440;cursor:pointer}.mnc-print-row input{flex:none;width:17px;height:17px}.mnc-print-row span{min-width:0}.mnc-print-row strong,.mnc-print-row small{display:block;overflow-wrap:anywhere}
+.mnc-print-order{max-height:25dvh;overflow:auto;font-size:12px}.mnc-launch-footer{display:flex;justify-content:flex-end;margin-top:14px}
+@media(max-width:650px){.mnc-launch-dialog{padding:12px}.mnc-launch-head{flex-direction:column}.mnc-launch-actions,.mnc-print-controls,.mnc-print-rows{grid-template-columns:1fr}.mnc-launch-tile{min-height:78px;padding:13px}}
