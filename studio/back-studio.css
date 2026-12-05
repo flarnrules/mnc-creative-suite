@@ -81,3 +81,5 @@
   #backWorkspace .back-layer-list{max-height:150px}
   #backWorkspace .back-mode-tabs{position:sticky;top:0;background:#181f29;z-index:1;padding:4px}
 }
+
+.asset-actions{flex-wrap:wrap}@media(max-width:700px){#backWorkspace[data-mobile-pane=focus] .back-proof-actions{display:flex;margin-top:4px}#backWorkspace[data-mobile-pane=focus] #backPreview{height:min(60dvh,calc(var(--back-available,76dvh) - 120px))}}

@@ -801,6 +801,7 @@ function cardDraft(assetId,family='Character',profile,{designId,characterSubtype
     characterCategory:profile.category||'',characterType:profile.type||'',roleSubtype:profile.subtype||''
   });
   applyStartingDesign(card,profile?.id,designId);
+  if(family==='Movie'&&!MNC_MOVIE_DATA.active(card)&&!designId&&!designFitsFamily(typeDesignPreset(card,profile?.id),card.family))MNC_MOVIE_DATA.applyPreset(card,'scorecard',{movieEpisodeLibrary:{episodes:[]}});
   if(characterSubtype){card.characterSubtype=characterSubtype;card.subtype=characterSubtype;}
   if(asset?.id===game.ashArt.id){
     for(const field of ['artist','artistFirst','artistLast','sourceRef','episode','picker','fit','zoom','panX','panY'])card[field]=game.ashman[field];
@@ -852,7 +853,6 @@ function createCard(assetId,family='Character',profile,options) {
   card.id=uniqueId(game.role(card)?'MNC-LX':'MNC-P',state.cards);
   if(family==='Movie'){
     card.movieAutoTitle=true;
-    if(!MNC_MOVIE_DATA.active(card)&&!options?.designId&&!designFitsFamily(typeDesignPreset(card,profile?.id),card.family))MNC_MOVIE_DATA.applyPreset(card,'scorecard',state);
     const record=MNC_MOVIE_DATA.findRecord(card,state);if(record)MNC_MOVIE_DATA.link(card,record,MNC_MOVIE_DATA.library(state).source);
   }
   if(family==='Mega'){

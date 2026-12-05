@@ -221,6 +221,7 @@
   }
 
   function selectLayer(id) {
+    if(id&&panel.dataset.mobilePane==='drafts'){panel.dataset.mobilePane='controls';syncMobile();}
     selectedId=id;
     renderLayers();
     syncLayerControls();
@@ -235,6 +236,7 @@
     }
     setHistoryButtons();
     const design=editDesign();
+    if(!design&&panel.dataset.mobilePane==='controls')panel.dataset.mobilePane='drafts';
     $('backHasDesign').hidden=!design;
     $('backEmptyState').hidden=!!design;
     $('backDuplicate').disabled=$('backDelete').disabled=$('backExportPNG').disabled=$('backPreviewPrint').disabled=!design;
@@ -280,9 +282,10 @@
     state.backDesigns.push(design);
     state.backEditingId=design.id;
     selectedId='';
+    panel.dataset.mobilePane='controls';
     status.textContent='Draft ready to edit.';
     changed();
-    $('backName').focus();
+    if(!matchMedia('(max-width:700px)').matches)$('backName').focus();
   }
 
   function useDesign(design) {
