@@ -42,7 +42,7 @@ globalThis.MNC_MOVIE_DATA=(()=>{
  const keys=Object.keys(names),long=new Set(['memberRatings','ratingUnit','awards','triviaQuestion']);
  const collector=['movieFilm','movieEpisode','movieAverage','movieExternal','movieUnit','movieAwards','movieRule'];
  const customIds=["movieCustom1","movieCustom2","movieCustom3","movieCustom4","movieCustom5","movieCustom6","movieCustom7","movieCustom8"];
- const scorecard=['movieFilm','movieEpisode','movieScoreGrid','movieMembers','movieMarks','movieUnit','movieAwards'];
+ const scorecard=['movieFilm','movieEpisode','movieMembers','movieMarks','movieUnit','movieAwards'];
  const clean=(v,max=500)=>typeof v==='string'||typeof v==='number'?String(v).trim().slice(0,max):'';
  const key=v=>clean(v).toLowerCase().replace(/^the\s+/,'').replace(/\s*\(\d{4}\)$/,'').replace(/[^a-z0-9]/g,'');
  const color=v=>/^#[0-9a-f]{6}$/i.test(v||'')?v:'';
@@ -53,7 +53,7 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    const variant=['archive','scorecard'].includes(v.variant)?v.variant:'collector',blocks={},custom={};
    for(const id of customIds){const x=v.custom?.[id];if(x&&typeof x==='object')custom[id]={fields:keys.filter(k=>Array.isArray(x.fields)&&x.fields.includes(k)),labels:x.labels!==false};}
    for(const {id} of definitions){const x=v.blocks?.[id];if(x)blocks[id]={background:color(x.background),opacity:n(x.opacity,.18,0,1),border:color(x.border),width:n(x.width,0,0,12),padding:n(x.padding,6,0,25),heading:x.heading!==false,headingText:typeof x.headingText==='string'?clean(x.headingText,80):undefined};}
-   return {enabled:v.enabled!==false,variant,visible:definitions.filter(d=>(!customIds.includes(d.id)||custom[d.id])&&(Array.isArray(v.visible)?v.visible:variant==='archive'?definitions.map(d=>d.id).filter(id=>!customIds.includes(id)&&!['movieScoreGrid','movieMarks'].includes(id)):variant==='scorecard'?scorecard:collector).includes(d.id)).map(d=>d.id),blocks,custom,marks:{jupie:v.marks?.jupie!==false,cult:v.marks?.cult!==false,award:v.marks?.award!==false,access:v.marks?.access!==false},memberMode:['bars','segments','table'].includes(v.memberMode)?v.memberMode:variant==='scorecard'?'segments':'table'};
+   return {enabled:v.enabled!==false,variant,visible:definitions.filter(d=>(variant!=='scorecard'||d.id!=='movieScoreGrid')&&(!customIds.includes(d.id)||custom[d.id])&&(Array.isArray(v.visible)?v.visible:variant==='archive'?definitions.map(d=>d.id).filter(id=>!customIds.includes(id)&&!['movieScoreGrid','movieMarks'].includes(id)):variant==='scorecard'?scorecard:collector).includes(d.id)).map(d=>d.id),blocks,custom,marks:{jupie:v.marks?.jupie!==false,cult:v.marks?.cult!==false,award:v.marks?.award!==false,access:v.marks?.access!==false},memberMode:['bars','segments','table'].includes(v.memberMode)?v.memberMode:variant==='scorecard'?'segments':'table'};
  }
  const design=c=>normalizeDesign(MNC_FRONT.effective(c).movieDataDesign);
  const blockDefs=d=>definitions.filter(x=>!customIds.includes(x.id)||d?.custom?.[x.id]).map(x=>({...x,fields:d?.custom?.[x.id]?.fields||x.fields,label:d?.blocks?.[x.id]?.headingText||x.label}));
@@ -153,7 +153,7 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    case 'movieEpisode':return [join(pre('S',v.season),pre('EP ',v.episode),pre('WK ',v.week)),join(v.date,pre('Pick: ',v.picker))].filter(Boolean);
    case 'movieAverage':return v.mncAverage?[suf(v.mncAverage,'/5'),join(v.groupAverage?'Group '+v.groupAverage+'/5':'',suf(v.totalUnits,' units'))].filter(Boolean):[join(v.groupAverage?'Group '+v.groupAverage+'/5':'',suf(v.totalUnits,' units'))].filter(Boolean);
    case 'movieExternal':return [join(v.imdb?'IMDb '+v.imdb+'/10':'',v.criticBenchmark?'Critics '+v.criticBenchmark+'/5':''),join(pre('RT ',suf(v.rtCritics,'%')),pre('Aud ',suf(v.rtAudience,'%'))),join(pre('Meta ',suf(v.metacritic,'/100')),pre('User ',suf(v.metaUser,'/10')))].filter(Boolean);
-   case 'movieMembers':return v.memberRatings.split(/\n/).map(s=>s.trim()).filter(Boolean);
+   case 'movieMembers':{const lines=v.memberRatings.split(/\n/).map(s=>s.trim()).filter(Boolean);return d?.memberMode==='segments'?memberScoreRows(lines).map(row=>row.name+': '+row.score):lines;}
    case 'movieAnalytics':return [join(pre('Δ critics ',v.criticDifference),v.minRating&&v.maxRating?'Range '+v.minRating+'–'+v.maxRating:''),join(pre('SD ',v.stdDev),pre('Eff. ',v.groupEfficiency),pre('Jupie votes ',v.jupieVotes))].filter(Boolean);
    case 'movieUnit':return v.ratingUnit?[v.ratingUnit]:[];
    case 'movieAwards':return v.awards.split(/\n/).map(s=>s.trim()).filter(Boolean);
@@ -165,11 +165,11 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    }
  }
  function marks(c){const d=design(c),a=values(c).awards.split(/\n/).filter(Boolean),out=[];if(d?.marks.jupie&&a.some(s=>/jupie/i.test(s)))out.push({kind:'telescope',label:'Jupie'});if(d?.marks.cult&&a.some(s=>/cult classic/i.test(s)))out.push({kind:1,label:'Cult Classic'});if(d?.marks.award&&a.some(s=>!/jupie|cult classic/i.test(s)))out.push({kind:'diamond',label:'Award'});if(d?.marks.access)out.push({kind:'access',label:'Film link'});return out;}
- const groups=[['movieFilm','movieEpisode'],['movieAverage','movieExternal'],['movieScoreGrid'],['movieMarks'],['movieMembers'],['movieAnalytics'],['movieUnit'],['movieAwards'],['movieTrivia'],['movieRule'],...customIds.map(id=>[id])];
+ const groups=[['movieFilm','movieEpisode'],['movieAverage','movieExternal'],['movieScoreGrid'],['movieMembers'],['movieMarks'],['movieAnalytics'],['movieUnit'],['movieAwards'],['movieTrivia'],['movieRule'],...customIds.map(id=>[id])];
  function positions(c,start,end){
    const d=design(c),v=values(c),rows=groups.map(row=>row.filter(id=>d.visible.includes(id)&&content(c,id,v).length)).filter(row=>row.length);
    const gap=5,x=52,w=646,available=Math.max(30,end-start-gap*Math.max(0,rows.length-1));
-   const weights=rows.map(row=>Math.max(...row.map(id=>id==='movieScoreGrid'?3.3:id==='movieMarks'?.85:id==='movieAverage'||id==='movieExternal'?1.65:id==='movieMembers'?(d.memberMode==='segments'?Math.max(6.4,content(c,id,v).length*.72):1.55):id==='movieAwards'?1+Math.min(2,Math.max(0,content(c,id,v).length-1)*.4):1)));
+   const weights=rows.map(row=>Math.max(...row.map(id=>id==='movieScoreGrid'?3.3:id==='movieMarks'?.85:id==='movieAverage'||id==='movieExternal'?1.65:id==='movieMembers'?(d.memberMode==='segments'?Math.max(6.4,content(c,id,v).length*.85):1.55):id==='movieAwards'?1+Math.min(2,Math.max(0,content(c,id,v).length-1)*.4):1)));
    const sum=weights.reduce((a,b)=>a+b,0)||1,boxes={};let y=start;
    rows.forEach((row,i)=>{const h=available*weights[i]/sum,cell=(w-gap*(row.length-1))/row.length;row.forEach((id,j)=>boxes[id]={x:x+j*(cell+gap),y,w:cell,h});y+=h+gap;});
    for(const {id} of definitions)if(!boxes[id])boxes[id]={x,y:start,w,h:40};return boxes;
@@ -183,7 +183,20 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    const x=rect.x+pad,w=Math.max(4,rect.w-2*pad),limit=rect.y+rect.h-pad;let y=rect.y+pad;
    const labelSize=Math.min(13,Math.max(8,rect.h*.22));
    const spec=MNC_FRONT.style(c,id,{size:def.size,weight:id==='movieAverage'?700:500,color:theme.ink,family:'system-ui',align:id==='movieScoreGrid'||id==='movieMarks'?'center':'left'});
-   if(cfg.heading){ctx.font='700 '+labelSize+'px system-ui';ctx.fillStyle=theme.quiet||theme.ink;ctx.textAlign=spec.align||'left';ctx.textBaseline='top';ctx.fillText(cfg.headingText===undefined?def.label.toUpperCase():cfg.headingText,ctx.textAlign==='center'?x+w/2:ctx.textAlign==='right'?x+w:x,y,w);y+=labelSize+2;}
+   if(cfg.heading){
+     ctx.font='700 '+labelSize+'px system-ui';ctx.fillStyle=theme.quiet||theme.ink;ctx.textBaseline='top';
+     const memberGrid=id==='movieMembers'&&d.memberMode==='segments';
+     const heading=cfg.headingText===undefined?(memberGrid?'CRITIC RATINGS':def.label.toUpperCase()):cfg.headingText;
+     const avg=memberGrid?values(c).mncAverage:'';
+     if(avg!==''&&Number.isFinite(Number(avg))){
+       const avgText='AVG '+displayNum(avg)+'/5',avgW=Math.min(w*.42,ctx.measureText(avgText).width+4);
+       ctx.textAlign='left';ctx.fillText(heading,x,y,Math.max(1,w-avgW-8));
+       ctx.textAlign='right';ctx.fillStyle=spec.color;ctx.fillText(avgText,x+w,y,Math.max(1,avgW));
+     }else{
+       ctx.textAlign=spec.align||'left';ctx.fillText(heading,ctx.textAlign==='center'?x+w/2:ctx.textAlign==='right'?x+w:x,y,w);
+     }
+     y+=labelSize+2;
+   }
    const available=Math.max(0,limit-y),explicit=Number.isFinite(MNC_FRONT.effective(c).text?.[id]?.size),size=explicit?spec.size:Math.min(spec.size,Math.max(8,available/(id==='movieAverage'?1.65:Math.max(1,Math.min(lines.length,3))*1.13)));
    const setFont=s=>{ctx.font=(spec.italic?'italic ':'')+spec.weight+' '+s+'px '+spec.family;ctx.fillStyle=spec.color;ctx.textBaseline='top';};
    const align=spec.align||'left',tx=align==='center'?x+w/2:align==='right'?x+w:x;
@@ -209,30 +222,35 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    const n=Number(value);if(value===''||value==null||!Number.isFinite(n))return null;
    return Array.from({length:5},(_,i)=>Math.min(1,Math.max(0,n-i)));
  }
+ function memberScoreRows(lines){
+   return lines.flatMap(line=>{
+     const m=line.match(/^(.+):\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*$/);
+     if(!m||!m[1].trim())return [];
+     const score=Number(m[2]);
+     return Number.isFinite(score)?[{name:m[1].trim(),score}]:[];
+   });
+ }
  function paintMemberSegments(ctx,lines,r,spec,theme){
-    if(!lines.length||r.h<=0||r.w<=0)return;
-    const roster=['Sam','Ben','Jordan','Daniel','Kevin','Johnson','Ryan','Jonny Boya','Staud'];
-    const parsed=lines.map(line=>{const m=line.match(/^(.*):\s*(-?\d+(?:\.\d+)?)$/);return {name:m?m[1].trim():line,score:m?m[2]:null};});
-    const byName=new Map(parsed.map(p=>[p.name.toLowerCase(),p]));
-    const rows=roster.map(name=>byName.get(name.toLowerCase())||{name,score:null});
-    for(const p of parsed)if(!roster.some(name=>name.toLowerCase()===p.name.toLowerCase()))rows.push(p);
-    const rh=r.h/rows.length,font=Math.min(spec.size,rh*.78),barH=rh*.82;
-    const nameW=r.w*.25,scoreW=r.w*.10,barW=r.w-nameW-scoreW-8,gap=Math.min(3,barW*.018),segW=(barW-9*gap)/10;
-    if(segW<=0)return;
-    ctx.save();ctx.textBaseline='middle';ctx.font=(spec.italic?'italic ':'')+spec.weight+' '+font+'px '+spec.family;
-    rows.forEach((row,i)=>{
-      const yy=r.y+(i+.5)*rh,top=yy-barH/2,bx=r.x+nameW;
-      ctx.fillStyle=spec.color;ctx.textAlign='left';ctx.fillText(row.name,r.x,yy,Math.max(1,nameW-4));
-      const score=row.score===null?null:Number(row.score);
-      for(let j=0;j<10;j++){
-        const x=bx+j*(segW+gap),part=score===null?0:Math.min(1,Math.max(0,score*2-j));
-        ctx.save();ctx.globalAlpha*=score===null?.07:.18;ctx.fillRect(x,top,segW,barH);ctx.restore();
-        if(part>0)ctx.fillRect(x,top,segW*part,barH);
-        ctx.save();ctx.globalAlpha*=score===null?.2:.55;ctx.strokeStyle=spec.color;ctx.lineWidth=.65;ctx.strokeRect(x+.35,top+.35,Math.max(0,segW-.7),Math.max(0,barH-.7));ctx.restore();
-      }
-      ctx.textAlign='right';ctx.fillText(score===null?'—':displayNum(row.score),r.x+r.w,yy,scoreW);
-    });ctx.restore();
-  }
+   const rows=memberScoreRows(lines);
+   if(!rows.length||r.h<=0||r.w<=0)return;
+   const rh=r.h/rows.length,font=Math.min(spec.size,rh*.68),barH=rh*.76;
+   const nameW=r.w*.27,scoreW=r.w*.11,barW=r.w-nameW-scoreW-8;
+   const gap=Math.min(5,barW*.025),segW=(barW-4*gap)/5;
+   if(segW<=0)return;
+   ctx.save();ctx.textBaseline='middle';ctx.font=(spec.italic?'italic ':'')+spec.weight+' '+font+'px '+spec.family;
+   rows.forEach((row,i)=>{
+     const yy=r.y+(i+.5)*rh,top=yy-barH/2,bx=r.x+nameW;
+     ctx.fillStyle=spec.color;ctx.textAlign='left';ctx.fillText(row.name,r.x,yy,Math.max(1,nameW-4));
+     ratingSegments(row.score).forEach((part,j)=>{
+       const x=bx+j*(segW+gap);
+       ctx.save();ctx.globalAlpha*=.16;ctx.fillRect(x,top,segW,barH);ctx.restore();
+       if(part>0)ctx.fillRect(x,top,segW*part,barH);
+       ctx.save();ctx.globalAlpha*=.55;ctx.strokeStyle=spec.color;ctx.lineWidth=.65;
+       ctx.strokeRect(x+.35,top+.35,Math.max(0,segW-.7),Math.max(0,barH-.7));ctx.restore();
+     });
+     ctx.textAlign='right';ctx.fillText(displayNum(row.score),r.x+r.w,yy,scoreW);
+   });ctx.restore();
+ }
  function paintScoreGrid(ctx,c,r,spec,theme){
    const v=values(c),gap=4,topH=Math.max(0,(r.h-gap)*.55),bottomH=Math.max(0,r.h-gap-topH);
    const rows=[[['MNC AVG',v.mncAverage,'/5'],['CRITIC BENCHMARK',v.criticBenchmark,'/5']],[['IMDb',v.imdb,'/10'],['RT CRITICS',v.rtCritics,'%'],['RT AUDIENCE',v.rtAudience,'%'],['METACRITIC',v.metacritic,'/100']]];
