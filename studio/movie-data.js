@@ -322,14 +322,18 @@ globalThis.MNC_MOVIE_DATA=(()=>{
  function button(host,label,fn){const b=el('button',label);b.type='button';b.onclick=fn;host.append(b);return b;}
  function label(host,text,control){const l=el('label',text,'label');l.append(control);host.append(l);return control;}
  function renderPanel(host,c,{mutate,refresh,preview=false,openLayout,openLayer}={}){
-   const keep=host.dataset.movieCard===c.id,manualOpen=keep&&host.querySelector('[data-movie-manual]')?.open,query=keep?host.querySelector('[data-movie-search]')?.value||'':'',previousChoice=keep?host.querySelector('[data-movie-episode]')?.value||'':'';
+   const keep=host.dataset.movieCard===c.id,advancedOpen=keep&&host.querySelector('[data-movie-advanced]')?.open,manualOpen=keep&&host.querySelector('[data-movie-manual]')?.open,query=keep?host.querySelector('[data-movie-search]')?.value||'':'',previousChoice=keep?host.querySelector('[data-movie-episode]')?.value||'':'';
    host.replaceChildren();host.dataset.movieCard=c.id||'';const d=design(c),lib=library(state);
    host.append(el('p',active(c)?'Movie data layout · '+(d.variant==='archive'?'Archive':d.variant==='scorecard'?'Scorecard':'Collector'):'Choose a Movie data layout. Artwork and content are retained.','muted'));
    if(!preview)host.append(el('p','Choose an episode and artwork. Film-linked items and Awards specify their own eligibility and effects; Movie cards need no special rule by default.','muted'));
-   const buttons=el('div',null,'buttonbar');host.append(buttons);
-   for(const [variant,title] of [['collector','Movie Collector'],['archive','Movie Archive'],['scorecard','Movie Scorecard']])button(buttons,title,()=>{if(confirm('Apply '+title+'? Artwork/title and movie-data positions will reset. Prior layout can be restored.'))mutate(card=>applyPreset(card,variant,state));});
+   const primary=el('div',null,'buttonbar');host.append(primary);
+   if(d?.variant!=='scorecard'||!active(c))button(primary,'Use Movie Scorecard',()=>{if(confirm('Apply Movie Scorecard? Artwork/title and movie-data positions will reset. Prior layout can be restored.'))mutate(card=>applyPreset(card,'scorecard',state));});
+   if(openLayout)button(primary,'Open Layout Designer',openLayout);
+   const advanced=el('details');advanced.className='inspector-subsection';advanced.dataset.movieAdvanced='';advanced.open=preview||!!advancedOpen;
+   advanced.append(el('summary','Advanced movie layout options'));
+   const buttons=el('div',null,'buttonbar');advanced.append(buttons);
+   for(const [variant,title] of [['collector','Movie Collector'],['archive','Movie Archive'],['scorecard','Reset Movie Scorecard']])button(buttons,title,()=>{if(confirm('Apply '+title+'? Artwork/title and movie-data positions will reset. Prior layout can be restored.'))mutate(card=>applyPreset(card,variant,state));});
    if(d?.enabled||c.movieLayoutBackup)button(buttons,'Restore prior layout',()=>{if(confirm('Restore prior layout geometry? Movie data remains saved.'))mutate(restoreLayout);});
-   if(openLayout)button(buttons,'Open Layout Designer',openLayout);
    if(!preview){
      const status=el('p',(lib.episodes?.length||0)+' episodes available. '+(lib.source||'Loading the public MNC database…'),'muted');host.append(status);
      const projectAtRender=state;
@@ -354,7 +358,8 @@ globalThis.MNC_MOVIE_DATA=(()=>{
      for(const row of lib.episodes||[]){const opt=el('option','EP '+row.episode+' · '+row.film);opt.value=row.episode;samples.append(opt);}
      samples.value=c.movieData?.source?.episode||'';samples.onchange=()=>{const row=(lib.episodes||[]).find(r=>r.episode===samples.value);if(row)mutate(card=>link(card,row,lib.source));};
    }
-   if(d?.enabled){host.append(el('h4','Visible data blocks'));button(host,'Add custom group',()=>{if(customIds.every(id=>d.custom[id])){alert('Eight custom groups are already in use.');return;}mutate(card=>createGroup(card));});for(const def of blockDefs(d)){const row=el('div',null,'buttonbar'),cb=el('input');cb.type='checkbox';cb.checked=d.visible.includes(def.id);const l=el('label',def.label,'toggle');l.prepend(cb);row.append(l);host.append(row);
+   host.append(advanced);
+   if(d?.enabled){advanced.append(el('h4','Visible data blocks'));button(advanced,'Add custom group',()=>{if(customIds.every(id=>d.custom[id])){alert('Eight custom groups are already in use.');return;}mutate(card=>createGroup(card));});for(const def of blockDefs(d)){const row=el('div',null,'buttonbar'),cb=el('input');cb.type='checkbox';cb.checked=d.visible.includes(def.id);const l=el('label',def.label,'toggle');l.prepend(cb);row.append(l);advanced.append(row);
      cb.onchange=()=>mutate(card=>editDesign(card,x=>{x.visible=definitions.filter(a=>a.id===def.id?cb.checked:x.visible.includes(a.id)).map(a=>a.id);}));
      if(openLayer)button(row,'Edit',()=>openLayer(def.id));}}
    if(!preview){const manual=el('details');manual.dataset.movieManual='';manual.open=!!manualOpen;manual.append(el('summary','Edit individual movie data values'));host.append(manual);const v=values(c);
