@@ -1118,7 +1118,7 @@
     }
     if(!front.badgeActive(front.values(card)))return;
     const automatic=front.autoFooter(card);
-    input(host,'Automatic compact alignment',automatic,(c,v)=>{patchCredit(c,'autoFit',v);if(v){patchCredit(c,'enabled',true);patchCredit(c,'verticalAlign','center');}},{type:'checkbox',refresh:true});
+    input(host,'Automatic compact alignment',automatic,(c,v)=>{patchCredit(c,'autoFit',v);patchCredit(c,'autoFitExplicit',v);if(v){patchCredit(c,'enabled',true);patchCredit(c,'verticalAlign','center');}},{type:'checkbox',refresh:true});
     if(automatic)host.append(node('p','The footer grows only when additional credits need room. Saved manual positions are retained but inactive until automatic mode is switched off.','ld-muted'));
     action(host,'Center all three vertically',()=>change(c=>{
       const badge=layers.find(l=>l.id==='setBadge'),number=layers.find(l=>l.id==='badgeNumber'),credits=layers.find(l=>l.id==='artist');if(!badge||!number||!credits)return;
@@ -1129,7 +1129,7 @@
     },{sync:true}));
     action(host,'Apply compact aligned footer…',()=>{
       if(!confirm('Reset placement of credits, number, badge, its cells and divider to the compact layout? Text and card data are retained.'))return;
-      change(c=>{front.editable(c).creditLayout=front.creditLayoutSettings({...front.values(c).creditLayout,enabled:true,autoFit:true,width:216,verticalAlign:'center',gap:2});
+      change(c=>{front.editable(c).creditLayout=front.creditLayoutSettings({...front.values(c).creditLayout,enabled:true,autoFit:true,autoFitExplicit:true,width:216,verticalAlign:'center',gap:2});
         patchFooter(c,'badgeSize',72);patchFooter(c,'badgeNumberSize',23);patchFooter(c,'badgeNumberAlign','center');
         clearFooterGeometry(c,['artist','badgeNumber','setBadge','badgeRarity','badgeIcon','badgeCode','footerLine']);
       },{sync:true});
