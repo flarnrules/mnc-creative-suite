@@ -1111,22 +1111,26 @@
   }
   function cohesiveFooterFields(card){
     const host=fields('Three-part footer');
-    host.append(node('p','Credits, card number and Set Badge are independent layers. Align them as a row or drag each separately.','ld-muted'));
+    host.append(node('p','Automatic mode centers credits, number and Set Badge as one adaptive footer. Turn it off only to position the parts manually.','ld-muted'));
     const row=pair(host);
     for(const [id,label] of [['artist','Credits'],[front.badgeActive(front.values(card))?'badgeNumber':'number','Number'],[front.badgeActive(front.values(card))?'setBadge':'footer','Set Badge']]){
       action(row,label,()=>editLayer(id,{scroll:true}));
     }
     if(!front.badgeActive(front.values(card)))return;
+    const automatic=front.autoFooter(card);
+    input(host,'Automatic compact alignment',automatic,(c,v)=>{patchCredit(c,'autoFit',v);if(v){patchCredit(c,'enabled',true);patchCredit(c,'verticalAlign','center');}},{type:'checkbox',refresh:true});
+    if(automatic)host.append(node('p','The footer grows only when additional credits need room. Saved manual positions are retained but inactive until automatic mode is switched off.','ld-muted'));
     action(host,'Center all three vertically',()=>change(c=>{
       const badge=layers.find(l=>l.id==='setBadge'),number=layers.find(l=>l.id==='badgeNumber'),credits=layers.find(l=>l.id==='artist');if(!badge||!number||!credits)return;
       const mid=badge.rect.y+badge.rect.h/2;
+      patchCredit(c,'autoFit',false);
       setGeometry(c,number,{x:(CW-number.rect.w)/2,y:mid-number.rect.h/2});
       setGeometry(c,credits,{y:mid-credits.rect.h/2});patchCredit(c,'verticalAlign','center');patchFooter(c,'badgeNumberAlign','center');
     },{sync:true}));
     action(host,'Apply compact aligned footer…',()=>{
       if(!confirm('Reset placement of credits, number, badge, its cells and divider to the compact layout? Text and card data are retained.'))return;
-      change(c=>{front.editable(c).creditLayout=front.creditLayoutSettings({...front.values(c).creditLayout,enabled:true,width:216,verticalAlign:'center',gap:3});
-        patchFooter(c,'badgeSize',96);patchFooter(c,'badgeNumberSize',26);patchFooter(c,'badgeNumberAlign','center');
+      change(c=>{front.editable(c).creditLayout=front.creditLayoutSettings({...front.values(c).creditLayout,enabled:true,autoFit:true,width:216,verticalAlign:'center',gap:2});
+        patchFooter(c,'badgeSize',72);patchFooter(c,'badgeNumberSize',23);patchFooter(c,'badgeNumberAlign','center');
         clearFooterGeometry(c,['artist','badgeNumber','setBadge','badgeRarity','badgeIcon','badgeCode','footerLine']);
       },{sync:true});
     });
@@ -1142,7 +1146,7 @@
     input(host,'Font size (blank = individual)',cfg.size??'',(c,v)=>patchCredit(c,'size',v),{type:'number',min:7,max:48,refresh:true});
     input(host,'Text color',cfg.color||palette(card).ink,(c,v)=>patchCredit(c,'color',v),{type:'color',live:true});
     action(host,'Use individual / palette colors',()=>change(c=>patchCredit(c,'color',''),{sync:true}));
-    host.append(node('p','Long credit lists fit inside the block. Resize the box to give additional Movie production credits more space.','ld-muted'));
+    host.append(node('p','Automatic mode fits the credit stack and keeps its midpoint aligned with the badge. Switch to manual mode to resize or move the credit box.','ld-muted'));
     if(editingSharedFooter()){geometryFields(layer);footerScopeActions(card,layer,false);}
   }
   function sharedFooterFields(layer,card) {
