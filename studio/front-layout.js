@@ -95,7 +95,7 @@ globalThis.MNC_FRONT = (() => {
     return {badgeMode:v.badgeMode==='legacy'?'legacy':'badge',badgeSize:Math.max(64,n('badgeSize',72,180)),badgePadding:n('badgePadding',4,24),badgeFill:hex(v.badgeFill)?v.badgeFill:'#141a22',badgeOpacity:n('badgeOpacity',.32,1),badgeStroke:hex(v.badgeStroke)?v.badgeStroke:'',badgeStrokeWidth:n('badgeStrokeWidth',0,12),badgeRadius:n('badgeRadius',6,40),badgeDividers:v.badgeDividers===true,badgeSplitCode:v.badgeSplitCode===true,badgeRaritySize:n('badgeRaritySize',25,100),badgeIconSize:n('badgeIconSize',27,100),badgeCodeSize:n('badgeCodeSize',23,144),badgeNumberSize:n('badgeNumberSize',23,144),badgeNumberAlign:['left','center','right'].includes(v.badgeNumberAlign)?v.badgeNumberAlign:'center',badgeCodeAlign:['left','center','right'].includes(v.badgeCodeAlign)?v.badgeCodeAlign:'center',background:['native','transparent','solid'].includes(v.background)?v.background:'native',color:hex(v.color)?v.color:'#141a22',opacity:n('opacity',1,1),stroke:hex(v.stroke)?v.stroke:'#b8a788',strokeWidth:n('strokeWidth',0,32),radius:n('radius',0,100),rarityVisible:v.rarityVisible!==false,raritySize:n('raritySize',24,100),rarityColor:hex(v.rarityColor)?v.rarityColor:'',rarityPosition:['center','right'].includes(v.rarityPosition)?v.rarityPosition:'auto'};
   }
   function creditLayoutSettings(value){
-    const v=value||{},out={enabled:v.enabled===true,autoFit:v.autoFit!==false,align:['left','center','right'].includes(v.align)?v.align:'left',verticalAlign:['top','center','bottom'].includes(v.verticalAlign)?v.verticalAlign:'center',gap:Number.isFinite(v.gap)?clampNumber(v.gap,0,24):2,width:Number.isFinite(v.width)?clampNumber(v.width,80,400):216};
+    const v=value||{},out={enabled:v.enabled===true,autoFit:v.autoFit!==false,autoFitExplicit:v.autoFitExplicit===true,align:['left','center','right'].includes(v.align)?v.align:'left',verticalAlign:['top','center','bottom'].includes(v.verticalAlign)?v.verticalAlign:'center',gap:Number.isFinite(v.gap)?clampNumber(v.gap,0,24):2,width:Number.isFinite(v.width)?clampNumber(v.width,80,400):216};
     if(Number.isFinite(v.size))out.size=clampNumber(v.size,7,48);
     if(Object.hasOwn(styleByFont,v.font))out.font=v.font;
     if(['normal','bold','italic','bold-italic'].includes(v.style))out.style=v.style;
@@ -164,7 +164,7 @@ globalThis.MNC_FRONT = (() => {
     if(standard&&card.nameplate==='outline'&&options.plateStrokeWidth===undefined)layout.plateStrokeWidth=4;
     // Existing Movie cards may predate compact credit settings. Center the
     // complete credit stack against the set badge, not its old bottom baseline.
-    if(hasAlignedFooter(card,layout)&&badgeActive(layout)&&layout.creditLayout?.autoFit!==false){
+    if(autoFooter(card,layout)){
       layout.creditLayout=creditLayoutSettings({...layout.creditLayout,enabled:true,verticalAlign:'center',width:Math.min(220,layout.creditLayout?.width??216)});
     }
     layout.typeIcon=typeIconSize(card);
@@ -431,7 +431,7 @@ globalThis.MNC_FRONT = (() => {
   }
 
   function autoFooter(card,layout=values(card)){
-    return hasAlignedFooter(card,layout)&&badgeActive(layout)&&layout.creditLayout?.autoFit!==false;
+    return hasAlignedFooter(card,layout)&&badgeActive(layout)&&layout.creditLayout?.autoFit!==false&&(card.footerAutoLayout===true||layout.creditLayout?.autoFitExplicit===true);
   }
   function footerBand(c,layout=values(c)){
     const t=footerTreatment(layout.footerTreatment),cfg=layout.creditLayout||creditLayoutSettings({enabled:true});
