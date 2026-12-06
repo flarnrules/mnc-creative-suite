@@ -244,12 +244,12 @@
     colors.setAttribute('aria-label','Edit '+label+' default colors');
     colors.onclick=()=>openProfile(profile.id,'colors');
     const starting=typeDesignPreset({family:profile.family,characterCategory:profile.category},profile.id);
-    const options=[['',starting&&!starting.typeDefaultFor?'Default · '+starting.name:'Default'],
+    const options=[['',profile.family==='Movie'?'Movie Scorecard (default)':starting&&!starting.typeDefaultFor?'Default · '+starting.name:'Default'],
       ...typeDesignVariants(profile.id).map(design=>[design.id,design.name])];
     const designField=element('select');
     designField.setAttribute('aria-label',label+' design');
     const savedChoice=chosenDesigns.get(profile.id);
-    dropDownOptions(designField,options,options.some(([id])=>id===savedChoice)?savedChoice:'');
+    dropDownOptions(designField,options,profile.family==='Movie'?'':options.some(([id])=>id===savedChoice)?savedChoice:'');
     const designRow=element('label','Design','label');designRow.append(designField);
     const subtypeField=element('select');
     const subtypeRow=element('label','Villain subtype','label');subtypeRow.append(subtypeField);
@@ -288,7 +288,11 @@
     actions.append(starter,border);
     const heading=element('div',undefined,'design-choice-heading');
     heading.append(glyph,element('strong',label),create);
-    tile.append(heading,colors,designRow);
+    tile.append(heading,colors);
+    if(profile.family==='Movie'){
+      tile.append(element('p','Movie Scorecard · Choose film, then artwork','muted tiny'));
+      if(options.length>1){const advanced=element('details',undefined,'inspector-subsection');advanced.append(element('summary','Other saved layouts'),designRow);tile.append(advanced);}
+    }else tile.append(designRow);
     if(profile.id==='villain')tile.append(subtypeRow);
     tile.append(actions);
     paintChoice().catch(console.error);
