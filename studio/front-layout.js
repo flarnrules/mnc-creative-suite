@@ -438,8 +438,8 @@ globalThis.MNC_FRONT = (() => {
     const count=attributionLayout(c).rows.length;
     // Normal credits fit within the badge height. Large lists get additional
     // space rather than being squeezed into illegible microtype.
-    const rowHeight=Math.max(12,Math.min(18,(cfg.size??12)*1.15));
-    const h=Math.max(t.badgeSize,6+count*rowHeight+Math.max(0,count-1)*Math.min(3,cfg.gap??2));
+    const rowHeight=Math.max(12,Math.min(18,(cfg.size??11)*1.15));
+    const h=Math.max(t.badgeSize,6+count*rowHeight+Math.max(0,count-1)*Math.min(3,Math.max(0,(cfg.gap??2)-1)));
     return {x:42,y:1008-h,w:CW-84,h,mid:1008-h/2};
   }
   function autoFooterGeometry(c,id){
@@ -472,16 +472,16 @@ globalThis.MNC_FRONT = (() => {
   }
 
   function drawCredit(ctx,c,{x,y,ink,muted=ink,outline=false,rect}={}) {
-    const block=attributionLayout(c,{x,y}),cfg=values(c).creditLayout;
+    const block=attributionLayout(c,{x,y}),layout=values(c),cfg=layout.creditLayout;
     if(cfg?.enabled){
-      const r=rect||MNC_LAYOUT.geometry(c,'artist',compactCreditBox(c)),pad=3;
+      const r=rect||MNC_LAYOUT.geometry(c,'artist',compactCreditBox(c)),pad=3,automatic=autoFooter(c,layout),gap=automatic?Math.min(3,Math.max(0,cfg.gap-1)):cfg.gap;
       if(!block.rows.length)return;
       const rows=block.rows.map(row=>{
-        const base=style(c,row.id,{size:Math.min(14,textFields[row.id][2]),weight:400,family:'system-ui',color:row.id==='film'||row.id==='episode'?muted:ink});
+        const base=style(c,row.id,{size:Math.min(automatic?12:14,textFields[row.id][2]),weight:400,family:'system-ui',color:row.id==='film'||row.id==='episode'?muted:ink});
         const font=styleByFont[cfg.font]||base.family,weight=cfg.style?(cfg.style.includes('bold')?700:400):base.weight,italic=cfg.style?cfg.style.includes('italic'):base.italic;
         return {text:[row.label,row.name].filter(Boolean).join(' '),label:row.label,name:row.name,size:cfg.size??base.size,font,weight,italic,color:cfg.color||base.color,explicitColor:!!(cfg.color||effective(c).text?.[row.id]?.color)};
       });
-      const heights=rows.map(row=>row.size*1.15),natural=heights.reduce((a,b)=>a+b,0)+cfg.gap*Math.max(0,rows.length-1);
+      const heights=rows.map(row=>row.size*1.15),natural=heights.reduce((a,b)=>a+b,0)+gap*Math.max(0,rows.length-1);
       const fit=Math.min(1,Math.max(1,r.h-2*pad)/Math.max(1,natural)),height=natural*fit;
       let top=r.y+pad+(cfg.verticalAlign==='center'?(r.h-2*pad-height)/2:cfg.verticalAlign==='bottom'?r.h-2*pad-height:0);
       const tx=r.x+(cfg.align==='center'?r.w/2:cfg.align==='right'?r.w-pad:pad),width=Math.max(1,r.w-2*pad);
@@ -504,7 +504,7 @@ globalThis.MNC_FRONT = (() => {
           if(outline){ctx.strokeStyle='#11131b';ctx.lineWidth=1;ctx.lineJoin='round';ctx.strokeText(row.text,tx,yy,width);}
           ctx.fillText(row.text,tx,yy,width);ctx.restore();
         }
-        top+=lineH+cfg.gap*fit;
+        top+=lineH+gap*fit;
       }
       ctx.restore();return;
     }
