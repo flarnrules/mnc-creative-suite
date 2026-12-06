@@ -1006,12 +1006,12 @@
   function editSection(section) {
     $('rightPane').dataset.editSection=section;
     document.querySelectorAll('button[data-edit-section]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.editSection===section)));
-    for(const id of section==='content'?['gameplayGroup','cardWriting','legacyFields']:section==='attributes'?['cardAttributes']:section==='art'?['gameArtwork','cardLook']:section==='symbols'?['gameHeader']:section==='footer'?['gameCredit']:['frontLayoutPanel'])$(id).open=true;
+    for(const id of section==='content'?['gameplayGroup','cardWriting','legacyFields']:section==='attributes'?['cardAttributes']:section==='art'?['gameArtwork','cardLook']:section==='symbols'?['gameHeader']:section==='footer'?['cardQuickCredits','gameCredit']:['frontLayoutPanel'])$(id).open=true;
   }
   document.querySelectorAll('button[data-edit-section]').forEach(button=>button.onclick=()=>editSection(button.dataset.editSection));
   for(const [id,section] of [['jumpRules','content'],['jumpHeader','symbols'],['jumpArt','art'],['jumpLook','art'],['jumpFooter','footer']]){
     const previous=$(id).onclick;
-    $(id).onclick=event=>{editSection(section);previous?.(event);};
+    $(id).onclick=event=>{editSection(section);if(section==='footer'){$('cardQuickCredits').scrollIntoView({block:'nearest'});$('cardQuickCredits').querySelector('summary').focus({preventScroll:true});}else previous?.(event);};
   }
   const previousFront=$('frontOpen').onclick;
   $('frontOpen').onclick=event=>{editSection('type');previousFront?.(event);};
