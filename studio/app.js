@@ -766,35 +766,125 @@ function openCardDesigns(assetId='') {
   $('currentDesignsTitle').focus({preventScroll:true});
 }
 
+// Reusable local fuzzy search: normalized fields, exact/prefix priority,
+// compact subsequences and bounded typo tolerance. No network per keystroke.
+const MNC_SEARCH=(()=>{
+  const normalize=v=>String(v??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  function distance(a,b){
+    if(Math.abs(a.length-b.length)>2)return 3;
+    let prev=Array.from({length:b.length+1},(_,i)=>i),older;
+    for(let i=1;i<=a.length;i++){
+      const cur=[i];
+      for(let j=1;j<=b.length;j++){
+        cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+        if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])cur[j]=Math.min(cur[j],older[j-2]+1);
+      }
+      older=prev;prev=cur;
+    }
+    return prev[b.length];
+  }
+  function tokenScore(q,t,words){
+    if(!t)return -Infinity;
+    if(t===q)return 120;
+    if(t.startsWith(q))return 106;
+    if(words.includes(q))return 99;
+    if(words.some(w=>w.startsWith(q)))return 94;
+    const pos=t.indexOf(q);if(pos>=0)return 84-Math.min(15,pos*.25);
+    if(q.length<2||/^\d+$/.test(q))return -Infinity;
+    const compact=t.replace(/ /g,''),initials=words.map(w=>w[0]).join('');
+    if(initials.startsWith(q))return 79;
+    let best=-Infinity;
+    for(let start=0;start<compact.length;start++){
+      if(compact[start]!==q[0])continue;
+      let p=start+1,j=1;
+      while(j<q.length&&p<compact.length){if(compact[p]===q[j])j++;p++;}
+      if(j===q.length){const gap=p-start-q.length;if(gap<=Math.max(4,q.length*2))best=Math.max(best,65-gap*2-start*.3);}
+    }
+    if(q.length>=3){
+      const max=q.length>=7?2:1;
+      for(const w of words){const d=distance(q,w);if(d<=max)best=Math.max(best,58-d*9);}
+    }
+    return best;
+  }
+  function index(records,fields){
+    return records.map((record,i)=>({record,i,fields:fields.map(f=>{
+      const text=normalize(f.read(record));return {text,words:text.split(' ').filter(Boolean),weight:f.weight??1};
+    })}));
+  }
+  function search(idx,query,limit=30){
+    const q=normalize(query).slice(0,120),tokens=q.split(' ').filter(Boolean);
+    if(!tokens.length)return {total:idx.length,records:idx.slice(0,limit).map(e=>e.record)};
+    const hits=[];
+    for(const e of idx){
+      let sum=0,valid=true;
+      for(const token of tokens){
+        const score=Math.max(...e.fields.map(f=>tokenScore(token,f.text,f.words)*f.weight));
+        if(!Number.isFinite(score)){valid=false;break;}sum+=score;
+      }
+      if(!valid)continue;
+      if(e.fields[0]?.text===q)sum+=80;
+      else if(e.fields[0]?.text.startsWith(q))sum+=25;
+      hits.push({e,score:sum});
+    }
+    hits.sort((a,b)=>b.score-a.score||a.e.i-b.e.i);
+    return {total:hits.length,records:hits.slice(0,limit).map(h=>h.e.record)};
+  }
+  return {index,search};
+})();
+
 async function chooseMovieForNewCard(){
   const dialog=document.createElement('dialog');
-  dialog.className='panel';dialog.style.cssText='width:min(94vw,520px);max-height:85vh;overflow:auto;padding:18px;color:var(--text);background:var(--panel,#20252a);';
-  dialog.innerHTML='<h3>New Movie Card · 1 of 2</h3><p>Choose the MNC film / episode first. Its scores and credits will populate the Movie Scorecard.</p><label class="label">Search films<input type="search" placeholder="Film, year or episode"></label><label class="label">Film / episode<select></select></label><p class="muted" role="status"></p><div class="buttonbar"><button type="button" data-action="next" class="accent-btn" disabled>Choose artwork</button><button type="button" data-action="import">Import MNC workbook / JSON</button><button type="button" data-action="cancel">Cancel</button></div><input type="file" accept=".xlsm,.xlsx,.json" hidden>';
+  dialog.className='panel';dialog.style.cssText='width:min(94vw,520px);max-height:85dvh;overflow:auto;padding:16px;color:var(--text);background:var(--panel,#20252a);';
+  dialog.setAttribute('aria-labelledby','moviePickerHeading');
+  dialog.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><h3 id="moviePickerHeading">Choose film</h3><button type="button" data-action="cancel" aria-label="Cancel movie creation">×</button></div><p class="muted tiny">Movie Scorecard · Step 1 of 2</p><label class="label">Search MNC films<input type="search" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="moviePickerResults" placeholder="Title, year or episode" autocomplete="off" spellcheck="false"></label><div id="moviePickerResults" role="listbox" aria-label="Matching films" style="display:grid;gap:4px;max-height:min(42dvh,340px);overflow-y:auto;overscroll-behavior:contain"></div><p class="muted tiny" role="status"></p><details class="inspector-subsection"><summary>Database options</summary><button type="button" data-action="import">Import MNC workbook / JSON</button><input type="file" accept=".xlsm,.xlsx,.json" hidden></details>';
   document.body.append(dialog);
-  const search=dialog.querySelector('input[type=search]'),select=dialog.querySelector('select'),status=dialog.querySelector('[role=status]'),next=dialog.querySelector('[data-action=next]'),file=dialog.querySelector('input[type=file]');
-  let lib=MNC_MOVIE_DATA.library(state),project=state;
+  const search=dialog.querySelector('input[type=search]'),list=dialog.querySelector('[role=listbox]'),status=dialog.querySelector('[role=status]'),file=dialog.querySelector('input[type=file]');
+  let lib=MNC_MOVIE_DATA.library(state),project=state,idx=[],hits=[],active=-1,rows=[];
+  const fields=[{read:r=>r.film,weight:1.35},{read:r=>r.year,weight:1},{read:r=>'ep episode '+r.episode,weight:1},{read:r=>'season s'+r.season+' '+r.season,weight:.8}];
+  function reindex(){idx=MNC_SEARCH.index(lib.episodes||[],fields);}
+  function highlight(i,scroll=false){
+    active=i;
+    rows.forEach((row,j)=>{
+      row.setAttribute('aria-selected',String(i===j));
+      row.style.background=i===j?'var(--surface, #334239)':'';
+      row.style.outline=i===j?'1px solid var(--accent, #dac28c)':'';
+    });
+    if(rows[i]){search.setAttribute('aria-activedescendant',rows[i].id);if(scroll)rows[i].scrollIntoView({block:'nearest'});}
+    else search.removeAttribute('aria-activedescendant');
+  }
+  let result=null;
+  function choose(row){
+    if(!row||state!==project)return;
+    result={movieRecord:deep(row),movieSource:lib.source};dialog.close();
+  }
   function rebuild(){
-    const prior=select.value,q=search.value.trim().toLowerCase();
-    select.replaceChildren(new Option('Choose a film…',''));
-    for(const row of lib.episodes||[]){
-      const label='EP '+row.episode+' · '+row.film+(row.year?' ('+row.year+')':'');
-      if(!q||(label+' season '+row.season).toLowerCase().includes(q))select.add(new Option(label,row.episode));
-    }
-    if([...select.options].some(o=>o.value===prior))select.value=prior;
-    next.disabled=!select.value;
-    status.textContent=select.options.length-1+' matching films · '+(lib.source||'Load or import the episode database');
+    const found=MNC_SEARCH.search(idx,search.value,30);hits=found.records;rows=[];list.replaceChildren();
+    hits.forEach((row,i)=>{
+      const button=document.createElement('button');button.type='button';button.id='moviePickerResult'+i;
+      button.setAttribute('role','option');button.tabIndex=-1;
+      button.style.cssText='text-align:left;display:grid;gap:2px;min-height:48px;padding:9px 12px;width:100%;white-space:normal';
+      const title=document.createElement('strong');title.textContent=row.film+(row.year?' ('+row.year+')':'');
+      const detail=document.createElement('span');detail.className='muted tiny';detail.textContent='Episode '+row.episode+(row.season?' · Season '+row.season:'');
+      button.append(title,detail);button.onclick=()=>choose(row);rows.push(button);list.append(button);
+    });
+    list.scrollTop=0;highlight(hits.length?0:-1);
+    status.textContent=found.total?(found.total>hits.length?'Showing '+hits.length+' of '+found.total+' films · Type to narrow':found.total+' matching films'):'No matching films';
+    if(!idx.length)status.textContent='Loading films… or import your MNC workbook.';
   }
   const chosen=new Promise(resolve=>{
-    let result=null;
     dialog.addEventListener('close',()=>{dialog.remove();resolve(result);},{once:true});
-    next.onclick=()=>{const row=lib.episodes.find(r=>r.episode===select.value);if(row&&state===project){result={movieRecord:deep(row),movieSource:lib.source};dialog.close();}};
     dialog.querySelector('[data-action=cancel]').onclick=()=>dialog.close();
     dialog.querySelector('[data-action=import]').onclick=()=>file.click();
-    file.onchange=async()=>{if(!file.files[0])return;try{await MNC_MOVIE_DATA.importFile(file.files[0]);if(state===project&&dialog.isConnected){lib=MNC_MOVIE_DATA.library(state);rebuild();}}catch(e){status.textContent=e.message;}finally{file.value='';}};
-    search.oninput=rebuild;select.onchange=()=>{next.disabled=!select.value;};
+    file.onchange=async()=>{if(!file.files[0])return;try{await MNC_MOVIE_DATA.importFile(file.files[0]);if(state===project&&dialog.isConnected){lib=MNC_MOVIE_DATA.library(state);reindex();rebuild();}}catch(e){status.textContent=e.message;}finally{file.value='';}};
+    search.oninput=rebuild;
+    search.onkeydown=e=>{
+      if(e.isComposing)return;
+      if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(hits.length)highlight(Math.max(0,Math.min(hits.length-1,active+(e.key==='ArrowDown'?1:-1))),true);}
+      else if(e.key==='Enter'){e.preventDefault();choose(hits[active]);}
+    };
   });
-  rebuild();dialog.showModal();
-  MNC_MOVIE_DATA.refreshPublic().then(()=>{if(dialog.isConnected&&state===project){lib=MNC_MOVIE_DATA.library(state);rebuild();}}).catch(()=>{if(dialog.isConnected)status.textContent+=' · Public database unavailable; import your workbook if needed.';});
+  reindex();rebuild();dialog.showModal();search.focus();
+  MNC_MOVIE_DATA.refreshPublic().then(()=>{if(dialog.isConnected&&state===project){lib=MNC_MOVIE_DATA.library(state);reindex();rebuild();}}).catch(()=>{if(dialog.isConnected&&!idx.length)status.textContent='Public database unavailable. Import your workbook under Database options.';});
   return chosen;
 }
 
