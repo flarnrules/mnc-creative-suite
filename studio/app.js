@@ -808,7 +808,7 @@ async function beginCardArtwork(family,profile,{designId,characterSubtype,assetI
   if(assetId&&artById(assetId))return createCard(assetId,family,profile,{designId,characterSubtype});
   const design=state.templates.find(item=>designId&&item.id===designId);
   const name=[profile?.type||profile?.category||profile?.name||family,characterSubtype,design?.name].filter(Boolean).join(' · ');
-  pendingCardDesign={family,profile,designId,characterSubtype,name:movie.movieRecord?'Movie Scorecard · '+movie.movieRecord.film:name,...movie};
+  pendingCardDesign={family,profile,designId,characterSubtype,name:movie.movieRecord?(designId?design?.name||'Movie':'Movie Scorecard')+' · '+movie.movieRecord.film:name,...movie};
   $('assetSearch').value=$('assetFilter').value='';
   $('assetScroll').scrollTop=0;
   tab('library');
@@ -839,7 +839,7 @@ function cardDraft(assetId,family='Character',profile,{designId,characterSubtype
     characterCategory:profile.category||'',characterType:profile.type||'',roleSubtype:profile.subtype||''
   });
   applyStartingDesign(card,profile?.id,designId);
-  if(family==='Movie'&&!designId){
+  if(family==='Movie'&&!designId&&(!MNC_MOVIE_DATA.active(card)||MNC_MOVIE_DATA.design(card)?.variant!=='scorecard')){
     MNC_MOVIE_DATA.applyPreset(card,'scorecard',{movieEpisodeLibrary:{episodes:[]}});
   }
   if(characterSubtype){card.characterSubtype=characterSubtype;card.subtype=characterSubtype;}
