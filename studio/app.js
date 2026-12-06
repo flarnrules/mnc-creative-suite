@@ -719,7 +719,7 @@ async function importImages(files) {
 function renderLibrary() {
   const request=pendingCardDesign;
   $('artworkForDesign').hidden=!request;
-  if(request)$('artworkDesignName').textContent='Choose artwork for '+request.name;
+  if(request)$('artworkDesignName').textContent=(request.movieRecord?'Step 2 of 2 · Choose artwork for ':'Choose artwork for ')+request.name;
   const q=$('assetSearch').value.trim().toLowerCase(),kind=$('assetFilter').value;
   const assets=state.assets.filter(a=>(!q||[a.title,a.originalFilename,a.id].join(' ').toLowerCase().includes(q))&&(!kind||a.kind===kind));
   $('assetCount').textContent=assets.length+' / '+state.assets.length+' sources';
@@ -766,11 +766,49 @@ function openCardDesigns(assetId='') {
   $('currentDesignsTitle').focus({preventScroll:true});
 }
 
-function beginCardArtwork(family,profile,{designId,characterSubtype,assetId}={}){
+async function chooseMovieForNewCard(){
+  const dialog=document.createElement('dialog');
+  dialog.className='panel';dialog.style.cssText='width:min(94vw,520px);max-height:85vh;overflow:auto;padding:18px;color:var(--text);background:var(--panel,#20252a);';
+  dialog.innerHTML='<h3>New Movie Card · 1 of 2</h3><p>Choose the MNC film / episode first. Its scores and credits will populate the Movie Scorecard.</p><label class="label">Search films<input type="search" placeholder="Film, year or episode"></label><label class="label">Film / episode<select></select></label><p class="muted" role="status"></p><div class="buttonbar"><button type="button" data-action="next" class="accent-btn" disabled>Choose artwork</button><button type="button" data-action="import">Import MNC workbook / JSON</button><button type="button" data-action="cancel">Cancel</button></div><input type="file" accept=".xlsm,.xlsx,.json" hidden>';
+  document.body.append(dialog);
+  const search=dialog.querySelector('input[type=search]'),select=dialog.querySelector('select'),status=dialog.querySelector('[role=status]'),next=dialog.querySelector('[data-action=next]'),file=dialog.querySelector('input[type=file]');
+  let lib=MNC_MOVIE_DATA.library(state),project=state;
+  function rebuild(){
+    const prior=select.value,q=search.value.trim().toLowerCase();
+    select.replaceChildren(new Option('Choose a film…',''));
+    for(const row of lib.episodes||[]){
+      const label='EP '+row.episode+' · '+row.film+(row.year?' ('+row.year+')':'');
+      if(!q||(label+' season '+row.season).toLowerCase().includes(q))select.add(new Option(label,row.episode));
+    }
+    if([...select.options].some(o=>o.value===prior))select.value=prior;
+    next.disabled=!select.value;
+    status.textContent=select.options.length-1+' matching films · '+(lib.source||'Load or import the episode database');
+  }
+  const chosen=new Promise(resolve=>{
+    let result=null;
+    dialog.addEventListener('close',()=>{dialog.remove();resolve(result);},{once:true});
+    next.onclick=()=>{const row=lib.episodes.find(r=>r.episode===select.value);if(row&&state===project){result={movieRecord:deep(row),movieSource:lib.source};dialog.close();}};
+    dialog.querySelector('[data-action=cancel]').onclick=()=>dialog.close();
+    dialog.querySelector('[data-action=import]').onclick=()=>file.click();
+    file.onchange=async()=>{if(!file.files[0])return;try{await MNC_MOVIE_DATA.importFile(file.files[0]);if(state===project&&dialog.isConnected){lib=MNC_MOVIE_DATA.library(state);rebuild();}}catch(e){status.textContent=e.message;}finally{file.value='';}};
+    search.oninput=rebuild;select.onchange=()=>{next.disabled=!select.value;};
+  });
+  rebuild();dialog.showModal();
+  MNC_MOVIE_DATA.refreshPublic().then(()=>{if(dialog.isConnected&&state===project){lib=MNC_MOVIE_DATA.library(state);rebuild();}}).catch(()=>{if(dialog.isConnected)status.textContent+=' · Public database unavailable; import your workbook if needed.';});
+  return chosen;
+}
+
+async function beginCardArtwork(family,profile,{designId,characterSubtype,assetId}={}){
+  let movie={};
+  if(family==='Movie'){
+    movie=await chooseMovieForNewCard();if(!movie)return;
+    // Even when launched from an artwork tile, confirm the film before artwork.
+    assetId='';
+  }
   if(assetId&&artById(assetId))return createCard(assetId,family,profile,{designId,characterSubtype});
   const design=state.templates.find(item=>designId&&item.id===designId);
   const name=[profile?.type||profile?.category||profile?.name||family,characterSubtype,design?.name].filter(Boolean).join(' · ');
-  pendingCardDesign={family,profile,designId,characterSubtype,name};
+  pendingCardDesign={family,profile,designId,characterSubtype,name:movie.movieRecord?'Movie Scorecard · '+movie.movieRecord.film:name,...movie};
   $('assetSearch').value=$('assetFilter').value='';
   $('assetScroll').scrollTop=0;
   tab('library');
@@ -801,7 +839,9 @@ function cardDraft(assetId,family='Character',profile,{designId,characterSubtype
     characterCategory:profile.category||'',characterType:profile.type||'',roleSubtype:profile.subtype||''
   });
   applyStartingDesign(card,profile?.id,designId);
-  if(family==='Movie'&&!MNC_MOVIE_DATA.active(card)&&!designId&&!designFitsFamily(typeDesignPreset(card,profile?.id),card.family))MNC_MOVIE_DATA.applyPreset(card,'scorecard',{movieEpisodeLibrary:{episodes:[]}});
+  if(family==='Movie'&&!designId){
+    MNC_MOVIE_DATA.applyPreset(card,'scorecard',{movieEpisodeLibrary:{episodes:[]}});
+  }
   if(characterSubtype){card.characterSubtype=characterSubtype;card.subtype=characterSubtype;}
   if(asset?.id===game.ashArt.id){
     for(const field of ['artist','artistFirst','artistLast','sourceRef','episode','picker','fit','zoom','panX','panY'])card[field]=game.ashman[field];
@@ -850,10 +890,20 @@ function createLinkedAssembly(card,{layoutId='h3',position,kind=card.family==='M
 
 function createCard(assetId,family='Character',profile,options) {
   const card=cardDraft(assetId,family,profile,options);
+  // New cards receive a private copy of the cohesive footer, never a write to
+  // the shared footer used by previously created cards.
+  if(!options?.designId){
+    if(front.usesSharedFooter(card))front.setFooterMode(card,'custom',{copyShared:true});
+    const layout=front.editable(card),stock=front.sharedFooterSettings(null);
+    layout.independentFooter={...layout.independentFooter,fixedBoxes:true,autoContrast:true};
+    layout.footerTreatment=front.footerTreatment(stock.treatment);
+    layout.creditLayout=front.creditLayoutSettings({...stock.creditLayout,enabled:true,autoFit:true,autoFitExplicit:true,verticalAlign:'center'});
+    card.footerAutoLayout=true;
+  }
   card.id=uniqueId(game.role(card)?'MNC-LX':'MNC-P',state.cards);
   if(family==='Movie'){
     card.movieAutoTitle=true;
-    const record=MNC_MOVIE_DATA.findRecord(card,state);if(record)MNC_MOVIE_DATA.link(card,record,MNC_MOVIE_DATA.library(state).source);
+    const record=options?.movieRecord||MNC_MOVIE_DATA.findRecord(card,state);if(record)MNC_MOVIE_DATA.link(card,record,options?.movieSource||MNC_MOVIE_DATA.library(state).source);
   }
   if(family==='Mega'){
     // New Mega is a complete three-piece group, with the middle selected.
