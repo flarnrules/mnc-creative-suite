@@ -89,6 +89,9 @@ globalThis.MNC_LAYOUT = (() => {
 
   function geometry(card,id,base) {
     if(id==='border'&&MNC_OUTER_BORDER.joinPlacement(card))return {...base};
+    // Automatic footer geometry is computed per card, not inherited from a
+    // saved rectangle for a different number of credits. Manual mode retains overrides.
+    if(MNC_FRONT.autoFooterGeometry?.(card,id))return {...base};
     const edit=get(card,id)||{};
     return Object.fromEntries(geometryKeys.map(key=>[key,edit[key]??base[key]]));
   }
