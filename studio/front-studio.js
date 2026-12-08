@@ -8,6 +8,15 @@
   const framed=c=>game.isGameCard(c)||c?.template==='Standard';
   const supported=c=>!!c;
   const active=()=>activeTab==='studio'&&move.checked&&supported(current());
+  // The default layout is opt-in for existing cards; editing one cannot restyle others.
+  const alignButton=document.createElement('button');
+  alignButton.type='button';alignButton.textContent='Center header & enlarge icon';
+  alignButton.title='Apply centered headers to this card only, retaining its content and artwork';
+  alignButton.onclick=()=>{const c=current();if(!c)return;
+    if(!confirm('Center this card’s type/subtype stack and top-right icon? Header placement resets; other layout and content stay unchanged.'))return;
+    front.centerHeader(c,true);persist();refreshStudio();
+  };
+  panel.querySelector('summary')?.after(alignButton);
   let drag=null, frame=0;
 
   function clearDrag(event) {

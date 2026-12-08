@@ -269,7 +269,7 @@ globalThis.MNC_SYMBOLS = (() => {
     return true;
   }
 
-  async function centeredPreview(symbol,width,height,ink,id){
+  async function centeredPreview(symbol,width,height,ink,id,fill=.74){
     const work=document.createElement('canvas'), output=document.createElement('canvas');
     const extent=256;
     work.width=work.height=extent;
@@ -278,7 +278,7 @@ globalThis.MNC_SYMBOLS = (() => {
     if(!await draw(paint,symbol,extent/2,extent/2,extent*.52,ink,id))return output;
     const bounds=MNC_FRONT_EFFECTS.alphaBounds(paint);
     if(!bounds)return output;
-    const {x,y,w,h}=bounds,scale=Math.min(width*.74/w,height*.74/h);
+    const {x,y,w,h}=bounds,scale=Math.min(width*fill/w,height*fill/h);
     output.getContext('2d').drawImage(work,x,y,w,h,(width-w*scale)/2,(height-h*scale)/2,w*scale,h*scale);
     return output;
   }

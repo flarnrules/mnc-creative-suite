@@ -1,6 +1,16 @@
 # MNC Creative Suite for GitHub Pages
 
-The v0.9.28 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
+The v0.10.10 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
+
+
+## v0.10.10 — Set Organizer and revised Movie Scorecard
+
+- **Set Organizer** opens the planned set as live, full-card previews. Click a filled slot to edit its saved card; click an empty slot to launch the normal card creation flow. Link existing variants using the same searchable picker architecture as film selection. Unlinking never deletes a card.
+- Import an LX26 production-plan JSON supplied privately by the set owner. Exact title/type matches can fill unambiguous slots; duplicates are left for visual review. The final roster, not the older quota-based Set Designer numbering, controls the release print plan. Use **Sync number & rarity** only after reviewing links. Save a separate curated project without losing the original or its artwork.
+- **Build print sheets** validates all links, collector metadata, the complete Mega assembly, rules insert and card artwork. It then prepares the precomputed plain/holographic slit-cut queue with digital foil preview off. Keep the collation maps with the physical sheets. **Build 3-sheet test** makes a proof from linked designs.
+- New cards use a vertically centered header stack and a larger type icon. Existing cards keep their saved geometry; use **Front layout & typography → Center header & enlarge icon** to apply the new alignment to a saved card.
+- New Movie Scorecards use the five-unit reviewer grid, episode date/picker metadata, and a secondary external-ratings strip. The workbook importer retains numeric zero, fractional and star-annotated scores (missing/non-score cells are omitted). A private episode workbook or episode JSON is authoritative when available. Use **Movie Data → Use revised Scorecard** on an older scorecard; undo is available.
+- Movie Night Club's private roster, workbook, artwork, and card projects are not committed to this public repository. Import those files into your own local/browser workspace.
 
 ### Mega cards and Jupie Awards
 

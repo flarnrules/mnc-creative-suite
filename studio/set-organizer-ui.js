@@ -1,0 +1,328 @@
+'use strict';
+(()=>{
+  const M=globalThis.MNC_SET_ORGANIZER,ID='setOrganizer';
+  if(!M||!$('suiteTabs')||!$('setDesigner'))return;
+  const el=(tag,content,cls)=>{const node=document.createElement(tag);if(content!==undefined)node.textContent=content;if(cls)node.className=cls;return node;};
+  const btn=(label,run,cls)=>{const b=el('button',label,cls);b.type='button';b.onclick=run;return b;};
+  const config=()=>state.setOrganizerProduction;
+  let filter='all',query='',lastSlot=0,scrollTop=0,observing=null,renderEpoch=0,activeRenders=0,renderJobs=[],rendering=false,lastProject=null;
+  const page=el('section',undefined,'page');page.id=ID;page.setAttribute('aria-labelledby','setOrganizerHeading');
+  const oldTab=$('suiteTabs').querySelector('[data-tab="collectionOrganizer"]');
+  // On older local editions keep the original binder and its saved data.
+  if(oldTab)oldTab.textContent='Binder (legacy)';
+  const nav=btn('Set Organizer',()=>tab(ID));nav.dataset.tab=ID;
+  $('suiteTabs').querySelector('[data-tab="setDesigner"]').after(nav);
+  $('setDesigner').after(page);
+  const header=el('div',undefined,'sectionhead'),titleBox=el('div'),heading=el('h2','Set Organizer');
+  heading.id='setOrganizerHeading';titleBox.append(heading,el('p','Choose the actual cards for your set. Open any card to edit it.','muted'));header.append(titleBox);
+  const headActions=el('div',undefined,'buttonbar');
+  const importInput=el('input');importInput.type='file';importInput.accept='.json,application/json';importInput.hidden=true;
+  const importButton=btn('Load LX26 plan',()=>globalThis.MNC_LX26_PRODUCTION_PLAN_LOCAL?run(()=>loadPlan(globalThis.MNC_LX26_PRODUCTION_PLAN_LOCAL)):importInput.click());
+  const saveButton=btn('Save curated project',()=>run(saveCurated));
+  headActions.append(importButton,saveButton,importInput);if(globalThis.MNC_LX26_PRODUCTION_PLAN_LOCAL)headActions.append(btn('Import plan JSON',()=>importInput.click()));header.append(headActions);
+  const summary=el('div',undefined,'so-summary panel'),stat=el('strong'),progress=el('progress'),note=el('span',undefined,'muted tiny');progress.max=1;
+  progress.setAttribute('aria-label','Linked set slots');summary.append(stat,progress,note);
+  const toolbar=el('div',undefined,'so-tools'),search=el('input');search.type='search';search.placeholder='Find name, number, type…';search.setAttribute('aria-label','Filter planned cards');
+  const filters=el('select');filters.setAttribute('aria-label','Show set slots');
+  for(const [value,name] of [['all','All slots'],['missing','Unlinked'],['review','Needs review'],['linked','Linked'],['holo','Holographic'],['secret','Secret Rare']]){const o=el('option',name);o.value=value;filters.append(o);}
+  const size=el('select');size.setAttribute('aria-label','Card preview size');
+  for(const [v,t] of [['132','Compact'],['170','Comfortable'],['216','Large cards']]){const o=el('option',t);o.value=v;size.append(o);}size.value='170';
+  const rematch=btn('Find exact matches',()=>run(()=>{const n=M.autoLink(state,config());persist();render();message(n+' unambiguous card(s) linked. Duplicates were not chosen.');}));
+  toolbar.append(search,filters,size,rematch);
+  const body=el('div',undefined,'tool-scroll so-scroll'),grid=el('div',undefined,'so-grid');body.append(grid);
+  const bottom=el('div',undefined,'so-bottom panel'),rulesBox=el('div',undefined,'so-rules'),printInfo=el('div',undefined,'so-print-info'),actions=el('div',undefined,'buttonbar so-print-actions');
+  const ruleButton=btn('Link rules insert',()=>chooseCard(null)),openRules=btn('Edit insert',()=>openCard(cardById(config()?.rulesId),0)),newRules=btn('Create insert',()=>run(()=>createFor(null)));
+  rulesBox.append(el('strong','Rules insert'),ruleButton,openRules,newRules);
+  const extra=btn('+ Secret slot',()=>run(addSecret)),sync=btn('Sync number & rarity',()=>run(syncMetadata)),
+    queue=btn('Build print sheets',()=>run(buildQueue),'accent-btn'),openQueue=btn('Open Print Sheets',()=>tab('production')),
+    maps=btn('Download collation maps',()=>run(exportMaps)),proof=btn('Build 3-sheet test',()=>run(buildTest));
+  actions.append(extra,sync,proof,maps,queue,openQueue);bottom.append(printInfo,rulesBox,actions);
+  const status=el('p',undefined,'so-status muted tiny');status.setAttribute('role','status');
+  page.append(header,summary,toolbar,body,bottom,status);
+  const returnBtn=btn('← Set Organizer',()=>tab(ID));returnBtn.hidden=true;$('studio').querySelector('.card-actions .buttonbar')?.prepend(returnBtn);
+  const printHead=$('production')?.querySelector('.sectionhead .buttonbar');if(printHead)printHead.prepend(btn('Set Organizer',()=>tab(ID)));
+  const setHead=$('setDesigner').querySelector('.sectionhead .buttonbar');if(setHead)setHead.prepend(btn('Visual organizer',()=>tab(ID)));
+  const artHeader=$('artworkForDesign')?.querySelector('.buttonbar');if(artHeader){const b=btn('Cancel → Set Organizer',()=>tab(ID));b.id='soCancelArtwork';b.hidden=true;artHeader.prepend(b);}
+  function message(s,error=false){status.textContent=s;status.classList.toggle('so-error',error);}
+  let busy=false;
+  async function run(fn){if(busy)return;busy=true;try{await fn();}catch(e){message(e.message||String(e),true);console.warn('Set Organizer',e);}finally{busy=false;}}
+  function rowNow(number){return M.rows(state).find(r=>r.number===number);}
+  function openCard(c,number){
+    if(!c)return;lastSlot=number;returnBtn.hidden=false;window.MNC_openStudioCard(c);
+  }
+  function cancelRenders(){observing?.disconnect();observing=null;renderEpoch++;renderJobs=[];}
+  function addRender(card,host,epoch,project=state,valid=()=>epoch===renderEpoch&&activeTab===ID){
+    renderJobs.push({card,host,project,valid});pump();
+  }
+  function pump(){
+    while(activeRenders<2&&renderJobs.length){
+      const job=renderJobs.shift();if(!job.valid()||job.project!==state||!job.host.isConnected)continue;
+      activeRenders++;
+      cardCanvas(deep(job.card),{w:250,h:350,foil:false,rounded:true,captureText:false}).then(canvas=>{
+        if(job.valid()&&job.project===state&&job.host.isConnected){canvas.setAttribute('aria-hidden','true');job.host.replaceChildren(canvas);}
+      }).catch(err=>{if(job.valid()&&job.host.isConnected)job.host.textContent='Preview unavailable — open in Card Designer';console.warn(err);})
+        .finally(()=>{activeRenders--;pump();});
+    }
+  }
+  function scheduleVisible(card,host,epoch){
+    if(observing){host.soThumb={card,epoch};observing.observe(host);}
+    else queueMicrotask(()=>addRender(card,host,epoch));
+  }
+  function tile(r,c,issues,epoch){
+    const cell=el('article',undefined,'so-tile');cell.dataset.slot=r.number;
+    if(M.holo(r))cell.classList.add('so-holo');
+    if(!c)cell.classList.add('so-empty');else if(issues.length)cell.classList.add('so-review');
+    const top=el('div',undefined,'so-tile-head');top.append(el('strong',M.numbered(r,config()?.baseTarget||state.setPlan.target)),el('span',r.rarity==='Unassigned'?'':r.rarity,'tiny'));cell.append(top);
+    const front=btn(c?'Rendering card…':'＋ Create card',()=>run(()=>c?openCard(c,r.number):createFor(r)),'so-card-front');
+    front.setAttribute('aria-label',(c?'Edit ':'Create ')+(r.title||'slot '+r.number));
+    if(c){scheduleVisible(c,front,epoch);}
+    else {front.replaceChildren(el('span','＋','so-plus'),el('strong',r.title||'Unnamed slot'),el('span',M.label(r),'tiny'),el('span','Create card','tiny'));}
+    cell.append(front);
+    const text=el('div',undefined,'so-tile-text');text.append(el('strong',r.title||c?.title||'Unnamed slot'),el('span',M.label(r),'tiny muted'));
+    const badge=el('span',c?(issues.length?issues.join(' · '):'✓ Linked'):'Unlinked',issues.length?'so-issue':'so-good');badge.title=badge.textContent;text.append(badge);cell.append(text);
+    const bar=el('div',undefined,'so-tile-actions');bar.append(btn(c?'Change link':'Link existing',()=>chooseCard(r)));
+    if(c)bar.append(btn('Unlink',()=>run(()=>{M.setLink(state,rowNow(r.number),'');persist();render();})));
+    if(c&&!M.titleMatches(c,r))bar.append(btn('Use card name',()=>run(()=>{
+      if(confirm('Change the planned slot name to “'+c.title+'”? The card itself is unchanged.')){M.rename(state,rowNow(r.number),c.title);persist();render();}
+    })));
+    cell.append(bar);return cell;
+  }
+  function render(){
+    if(activeTab!==ID||rendering)return;rendering=true;
+    try{
+      if(state!==lastProject){filter='all';query='';filters.value='all';search.value='';scrollTop=0;lastSlot=0;lastProject=state;}
+      const p=state,cfg=config(),rs=M.rows(p),epoch=++renderEpoch,scrolled=body.scrollTop||scrollTop;
+      observing?.disconnect();observing=null;renderJobs=[];
+      if(typeof IntersectionObserver==='function')observing=new IntersectionObserver(entries=>{
+        for(const e of entries)if(e.isIntersecting){const info=e.target.soThumb;observing?.unobserve(e.target);if(info)addRender(info.card,e.target,info.epoch);}
+      },{root:body,rootMargin:'240px'});
+      const counts={linked:0,review:0,missing:0},lookup=new Map(p.cards.map(c=>[c.id,c])),items=rs.map(r=>{
+        const c=lookup.get(r.cardId),issues=M.issues(p,r);counts[c?'linked':'missing']++;if(c&&issues.length)counts.review++;return {r,c,issues};
+      });
+      stat.textContent=counts.linked+' / '+rs.length+' linked · '+counts.missing+' missing · '+counts.review+' need review';
+      progress.value=counts.linked/Math.max(1,rs.length);
+      note.textContent=cfg?'LX26 · 100 main cards + '+(cfg.count-100)+' Secret Rares · live cards, not artwork':'Showing Set Designer slots. Load your production plan for the final roster and pack layout.';
+      rematch.hidden=!cfg;extra.hidden=!cfg||cfg.count>=cfg.max;sync.hidden=!cfg;maps.hidden=!cfg;rulesBox.hidden=!cfg;queue.hidden=!cfg;openQueue.hidden=!cfg;
+      saveButton.disabled=!counts.linked;proof.disabled=counts.linked<1;
+      if(cfg){
+        const plan=cfg.plans[cfg.count],rules=lookup.get(cfg.rulesId);
+        ruleButton.textContent=rules?'Change: '+rules.title:'Link rules insert';openRules.hidden=!rules;newRules.hidden=!!rules;
+        const issues=M.blockers(p);
+        printInfo.textContent=plan.stats.packs+' packs · '+plan.stats.sheets+' sheets ('+plan.stats.standardSheets+' plain, '+plan.stats.holoSheets+' holo) · '+(plan.sheets.length*2)+' duplex pages. '+(M.queueMatches(p)?'Queue matches plan.':issues.length?issues.length+' production checks remaining.':'Ready to build queue.');
+        queue.title=issues.length?issues.slice(0,4).join('\n'):'Replace the queue with the verified plan';queue.disabled=!!issues.length;sync.disabled=!counts.linked;
+        extra.title='Add another Secret Rare meme slot; the precomputed sheet plan keeps holo separate.';
+      }else printInfo.textContent='Create an independent set project or build a test proof from linked cards.';
+      let selected=items.filter(({r,c,issues})=>filter==='all'||filter==='missing'&&!c||filter==='review'&&c&&issues.length||filter==='linked'&&c||filter==='holo'&&M.holo(r)||filter==='secret'&&r.classification==='Secret');
+      if(query.trim())selected=MNC_SEARCH.search(MNC_SEARCH.index(selected,[{read:x=>x.r.title,weight:1.4},{read:x=>x.c?.title,weight:1.1},{read:x=>M.label(x.r)},{read:x=>M.numbered(x.r)+' '+x.r.number+' '+M.pad(x.r.number)},{read:x=>x.r.rarity}]),query,selected.length).records;
+      grid.replaceChildren();grid.style.setProperty('--so-width',size.value+'px');
+      for(const {r,c,issues} of selected)grid.append(tile(r,c,issues,epoch));
+      if(!selected.length)grid.append(el('p','No slots match this filter.','muted'));
+      body.scrollTop=scrolled;
+      if(lastSlot){const target=grid.querySelector('[data-slot="'+lastSlot+'"]');if(target){target.scrollIntoView({block:'nearest'});target.classList.add('so-returned');}lastSlot=0;}
+    }catch(e){message('Set Organizer: '+e.message,true);console.error(e);}
+    finally{rendering=false;}
+  }
+  search.oninput=()=>{query=search.value;lastSlot=0;body.scrollTop=scrollTop=0;render();};
+  filters.onchange=()=>{filter=filters.value;lastSlot=0;body.scrollTop=scrollTop=0;render();};size.onchange=render;
+  function loadPlan(data){
+    const p=state,next=M.importPlan(p,data);
+    if(config()&&!confirm('Replace the production roster? Matching links are kept. Existing cards and print sheets will not change.'))return;
+    p.setOrganizerProduction=next;
+    persist();filter='all';filters.value='all';query='';search.value='';render();
+    message('Plan loaded: '+Object.values(next.links).filter(Boolean).length+' cards linked by exact identity. Review duplicates, fill gaps, then sync collector metadata.');
+  }
+  importInput.onchange=()=>run(async()=>{
+    const file=importInput.files[0];importInput.value='';if(!file)return;
+    if(file.size>2*1024*1024)throw Error('Choose the small LX26 Production Plan JSON, not a card project backup.');
+    const p=state,data=JSON.parse(await file.text());if(state!==p)throw Error('Project changed while opening plan.');
+    loadPlan(data);
+  });
+
+  function chooseCard(row){
+    const project=state,number=row?.number||0;
+    const dlg=el('dialog',undefined,'panel so-picker');dlg.setAttribute('aria-label',row?'Link card to '+M.numbered(row):'Link rules insert');
+    const title=el('h3',row?'Choose card for '+M.numbered(row)+' · '+(row.title||'Unnamed slot'):'Choose a rules insert');
+    const close=btn('Cancel',()=>dlg.close()),find=el('input');find.type='search';find.autocomplete='off';find.placeholder='Search by name, type, number or ID';
+    find.setAttribute('aria-label','Search saved cards');find.setAttribute('role','combobox');find.setAttribute('aria-autocomplete','list');find.setAttribute('aria-controls','so-picker-results');find.setAttribute('aria-expanded','true');
+    const list=el('div',undefined,'so-picker-results');list.id='so-picker-results';list.setAttribute('role','listbox');list.setAttribute('aria-label','Matching saved cards');
+    const msg=el('p',undefined,'muted tiny');msg.setAttribute('role','status');
+    const selected=M.rows(project).filter(r=>r.number!==number&&r.cardId).map(r=>r.cardId),used=new Set(selected);
+    if(row&&config()?.rulesId)used.add(config().rulesId);
+    const cards=project.cards.filter(c=>!used.has(c.id));
+    const index=MNC_SEARCH.index(cards,[{read:c=>c.title,weight:1.5},{read:c=>M.cardLabel(c),weight:1.1},{read:c=>c.collectorNumber+' '+M.cardNumber(c)},{read:c=>c.id},{read:c=>c.film||''}]);
+    let results=[],buttons=[],cursor=0,turn=0;
+    function choose(c){
+      if(!c||state!==project)return;
+      try{
+        if(row){const r=rowNow(number);if(!r)throw Error('Slot no longer exists.');M.setLink(project,r,c.id);}
+        else{if(!config())throw Error('Load a plan first.');config().rulesId=c.id;config().queue=null;}
+        persist();dlg.close();lastSlot=number;render();
+        message(c.title+' linked. The original card design has not been changed.');
+      }catch(e){msg.textContent=e.message;}
+    }
+    function highlight(i,scroll=false){
+      cursor=i;buttons.forEach((b,j)=>b.setAttribute('aria-selected',String(j===i)));
+      if(buttons[i]){find.setAttribute('aria-activedescendant',buttons[i].id);if(scroll)buttons[i].scrollIntoView({block:'nearest'});}
+      else find.removeAttribute('aria-activedescendant');
+    }
+    let pickerObserver=null;
+    function resultsView(){
+      const token=++turn,query=find.value.trim(),found=MNC_SEARCH.search(index,query,30);
+      results=found.records.slice();
+      if((!query||!results.length)&&row)results=cards.filter(c=>M.roleMatches(c,row)).slice(0,30).concat(results.filter(c=>!M.roleMatches(c,row))).slice(0,30);
+      buttons=[];list.replaceChildren();pickerObserver?.disconnect();pickerObserver=null;
+      const valid=()=>dlg.isConnected&&dlg.open&&state===project&&turn===token;
+      if(typeof IntersectionObserver==='function')pickerObserver=new IntersectionObserver(entries=>{
+        for(const e of entries)if(e.isIntersecting){pickerObserver?.unobserve(e.target);addRender(e.target.soCard,e.target,0,project,valid);}
+      },{root:list,rootMargin:'80px'});
+      results.forEach((c,i)=>{
+        const b=btn('',()=>choose(c),'so-picker-row');b.id='so-picker-row-'+i;b.setAttribute('role','option');
+        const preview=el('div','Rendering…','so-picker-thumb'),details=el('div');preview.soCard=c;
+        details.append(el('strong',c.title||'Untitled'),el('span',[M.cardLabel(c),c.collectorNumber||'Unnumbered',c.id].filter(Boolean).join(' · '),'tiny muted'));
+        if(row&&!M.roleMatches(c,row))details.append(el('span','Type differs from slot','so-issue'));
+        b.append(preview,details);buttons.push(b);list.append(b);
+        if(pickerObserver)pickerObserver.observe(preview);else queueMicrotask(()=>addRender(c,preview,0,project,valid));
+      });
+      msg.textContent=results.length?results.length+' matches shown · already-linked cards excluded':'No matching unused saved card. Try another title or create the card.';
+      highlight(results.length?0:-1);
+    }
+    dlg.append(title,find,list,msg,close);document.body.append(dlg);
+    dlg.addEventListener('close',()=>{turn++;pickerObserver?.disconnect();dlg.remove();});
+    find.oninput=resultsView;
+    find.onkeydown=e=>{if(e.isComposing)return;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(results.length)highlight(Math.max(0,Math.min(results.length-1,cursor+(e.key==='ArrowDown'?1:-1))),true);}else if(e.key==='Enter'){e.preventDefault();choose(results[cursor]);}};
+    if(row?.title)find.value=row.title.replace(/\s*\(\d{4}\)$/,'').trim();
+    else if(!row)find.value='rules';
+    dlg.showModal();resultsView();find.focus();find.select();
+  }
+  function updateFields(card,r){
+    const fields=M.metadataFields(card,r,state.setPlan.edition||'01');
+    // Only print identity changes; never reapply type layout or gameplay.
+    for(const k of Object.keys(fields))if(fields[k]===card[k])delete fields[k];
+    if(Object.keys(fields).length)editCardFields(card,fields);
+  }
+  function syncMetadata(){
+    const rs=M.rows(state).filter(r=>cardById(r.cardId)&&M.roleMatches(cardById(r.cardId),r));
+    if(!rs.length)throw Error('Link at least one matching card first.');
+    if(!confirm('Sync LX26 collector number, rarity and set code for '+rs.length+' matching linked cards? Titles, artwork, geometry and gameplay stay unchanged. Unselected duplicates remain untouched.'))return;
+    state.setPlan.target=100;
+    for(const r of rs)updateFields(cardById(r.cardId),r);
+    config().queue=null;persist();render();message('Collector metadata synced. Type / name mismatches remain for manual review.');
+  }
+  async function createFor(row){
+    const project=state;let r=row?rowNow(row.number):null;
+    if(r&&r.cardId&&cardById(r.cardId)){openCard(cardById(r.cardId),r.number);return;}
+    if(r&&!r.title){
+      const name=prompt(M.label(r)+' — card name');if(!name?.trim())return;
+      M.rename(project,r,name);persist();r=rowNow(r.number);
+    }
+    const family=r?M.family(r):'Archive',number=r?.number||0;
+    if(r?.family==='Mega Character'){
+      const siblings=M.rows(project).filter(x=>x.family==='Mega Character'&&x.cardId&&cardById(x.cardId));
+      if(siblings.length){
+        const linked=cardById(siblings[0].cardId),g=MNC_ASSEMBLY.groupFor(project,linked),members=M.rows(project).filter(x=>x.family==='Mega Character');
+        const index=members.findIndex(x=>x.number===number),existing=g?.memberIds?.[index];
+        if(existing&&cardById(existing)&&!M.rows(project).some(x=>x.number!==number&&x.cardId===existing)){
+          M.setLink(project,r,existing);persist();openCard(cardById(existing),number);return;
+        }
+        message('Link the remaining parts of the existing Mega assembly, or complete it in Card Designer first.',true);chooseCard(r);return;
+      }
+    }
+    const def=r?MNC_SET_PLAN.definition(M.group(r)):null;
+    const profile=r?{...def,family,category:r.family==='Character'?r.subtype:undefined,type:r.subtype==='Creature'?r.subsubtype:undefined,
+      subtype:r.family==='The Golden Jupie'?'Award':family==='Item'?r.subtype:family==='Mega'?r.subsubtype:def?.subtype}:undefined;
+    lastSlot=number;
+    await beginCardArtwork(family,profile,{movieTitle:family==='Movie'?r.title:'',organizerTitle:r?.title||'Rules insert',
+      onCreated:c=>{
+        if(state!==project||!c)return;
+        try{
+          if(!r){editCardFields(c,{title:'Rules insert',collectorNumber:'',collectionCode:'',classification:'Regular'});config().rulesId=c.id;config().queue=null;}
+          else if(family==='Mega'){
+            const parts=M.rows(project).filter(x=>x.family==='Mega Character'),g=MNC_ASSEMBLY.groupFor(project,c);
+            if(!g||g.memberIds.length!==parts.length)throw Error('New Mega assembly needs three matching slots.');
+            // New group may link titles by default; each piece needs its own identity.
+            g.editLinks=(g.editLinks||[]).filter(path=>path!=='title');
+            parts.forEach((slot,i)=>{const piece=cardById(g.memberIds[i]);editCardFields(piece,{title:slot.title||piece.title,roleSubtype:slot.subsubtype||piece.roleSubtype});if(config())updateFields(piece,slot);M.setLink(project,slot,piece.id);});
+            c=cardById(g.memberIds[parts.findIndex(x=>x.number===number)])||c;
+          }else{
+            const slot=rowNow(number);
+            if(family==='Movie'&&!M.titleMatches(c,slot)){alert('The selected film differs from the planned slot. The new card has been saved but not linked.');return;}
+            if(family!=='Movie')editCardFields(c,{title:slot.title,...(family==='Item'?{roleSubtype:profile.subtype,subtype:profile.subtype}:{}),...(slot.family==='The Golden Jupie'?{conceptId:'golden-jupie'}:{})});
+            if(config())updateFields(c,slot);
+            M.setLink(project,slot,c.id);
+          }
+          persist();openCard(c,number);
+        }catch(e){alert('Card saved; organizer linkage needs attention: '+e.message);}
+      }});
+    if($('soCancelArtwork'))$('soCancelArtwork').hidden=activeTab!=='library'||!pendingCardDesign?.onCreated;
+  }
+  function addSecret(){
+    const cfg=config();if(!cfg||cfg.count>=cfg.max)return;
+    if(!cfg.plans[cfg.count+1])throw Error('No allocation for another Secret Rare slot.');
+    cfg.count++;cfg.queue=null;persist();filter='secret';filters.value='secret';query='';search.value='';lastSlot=cfg.count;render();
+    message('Secret slot '+M.pad(cfg.count)+'/100 added. Link or create a Meme item.'); 
+  }
+  async function checkArt(project,cards){
+    const unique=[...new Set(cards.map(c=>c.sourceAssetId))],bad=[];
+    for(let i=0;i<unique.length;i+=4){
+      const results=await Promise.all(unique.slice(i,i+4).map(async id=>{const a=artById(id);return a&&await imgLoad(assetURI(a))?null:id||'(unassigned artwork)';}));
+      bad.push(...results.filter(Boolean));
+      if(state!==project)throw Error('Active project changed.');
+    }
+    if(bad.length)throw Error(bad.length+' artwork source(s) cannot load. Fix the artwork before printing: '+bad.slice(0,5).join(', '));
+  }
+  async function buildQueue(){
+    const project=state,prepared=M.sheets(project),cfg=config(),plan=cfg.plans[cfg.count],sig=JSON.stringify(prepared);
+    message('Checking linked artwork before preparing the final print queue…');
+    await checkArt(project,[...new Set(prepared.flatMap(s=>s.slots).filter(Boolean))].map(cardById));
+    if(state!==project||JSON.stringify(M.sheets(project))!==sig)throw Error('Set changed during artwork checks; run again.');
+    if(!confirm('Replace current print queue with '+plan.stats.sheets+' slit-cut sheets? '+plan.stats.standardSheets+' plain sheets first, '+plan.stats.holoSheets+' holo sheets last. Digital foil preview will be OFF for physical sticker film.')){message('Queue unchanged.');return;}
+    project.sheets=prepared;project.includeFinishPreview=false;cfg.queue={count:cfg.count,seed:plan.seed};
+    project.lx26PrintPlan=M.copy(plan);persist();tab('production');window.MNC_chooseProofSheet?.(0);
+  }
+  async function buildTest(){
+    const rs=M.rows(state).filter(r=>r.cardId&&M.hasArtwork(state,cardById(r.cardId)));
+    const quality=r=>{const c=cardById(r.cardId);return (c.releaseReady?40:0)+(c.ruleText||c.family==='Movie'?8:0)+(c.artist||c.artistFirst?3:0)+(c.film||c.family==='Critic'?3:0)-M.issues(state,r).length;};
+    rs.sort((a,b)=>quality(b)-quality(a)||a.number-b.number);
+    const picked=[],types=new Set();
+    for(const r of rs){const t=M.group(r);if(!types.has(t)&&picked.length<24){picked.push(r);types.add(t);}}
+    for(const r of rs)if(!picked.includes(r)&&picked.length<24)picked.push(r);
+    if(!picked.length)throw Error('Link at least one card with artwork.');
+    if(picked.length<24&&!confirm('Only '+picked.length+' linked cards with artwork. Build a smaller test?'))return;
+    const project=state,ids=picked.map(r=>r.cardId);await checkArt(project,ids.map(cardById));
+    if(!confirm('Replace print queue with '+Math.ceil(ids.length/8)+' test sheet(s), '+ids.length+' distinct cards? The release plan remains saved here.'))return;
+    project.sheets=Array.from({length:Math.ceil(ids.length/8)},(_,i)=>newPrintSheet(i+1,ids.slice(i*8,i*8+8),'slit'));
+    project.includeFinishPreview=false;if(config())config().queue=null;delete project.lx26PrintPlan;persist();tab('production');window.MNC_chooseProofSheet?.(0);
+  }
+  function exportMaps(){
+    const cfg=config(),p=cfg.plans[cfg.count],rs=M.rows(state),name=n=>n==='RULES'?'Rules insert':n==null?'':rs[n-1]?.title||'Unassigned',num=n=>Number.isInteger(n)?M.pad(n)+'/100':n==='RULES'?'RULES':'';
+    const csv=(name,headers,records)=>downloadText([headers,...records].map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n'),name,'text/csv;charset=utf-8');
+    csv('LX26_'+p.stats.packs+'_Pack_Manifest.csv',['Pack','Kind','Profile','Position','Collector number','Card','Finish'],p.packs.flatMap(k=>[...k.numbers,'RULES'].map((n,i)=>[k.id,k.kind,k.profile,i+1,num(n),name(n),n==='RULES'||!M.holo(rs[n-1])?'Standard':'Holographic'])));
+    csv('LX26_'+p.stats.sheets+'_Sheet_Cut_Stack_Map.csv',['Sheet','Front page','Back page','Batch','Finish','Stack position','Front cell','Row','Column','Pack','Position','Collector number','Card'],p.sheets.flatMap((s,i)=>s.slots.map((x,j)=>[s.id,2*i+1,2*i+2,s.batch,s.finish,s.stackIndex,j+1,Math.floor(j/4)+1,j%4+1,x.pack,x.position,num(x.number),name(x.number)])));
+  }
+  async function saveCurated(){
+    const p=state,q=M.curated(p);
+    if(!q.cards.length)throw Error('Link at least one saved card.');
+    const name=prompt('Name the independent curated set project','LX26 Final Set');
+    if(!name?.trim())return;
+    if(!confirm('Save a separate project with '+q.cards.length+' selected cards (including any linked assembly companions). All artwork is retained. The current project stays intact.'))return;
+    if(storageMode==='indexeddb'){
+      if(saveInFlight)await saveInFlight;
+      if(!await writeAutosave())throw Error('Save failed. Export your project JSON first.');
+      if(state!==p)throw Error('Project changed.');
+      const slot=await MNC_PROJECT_LIBRARY.create(storageKey,name.trim(),restoreProject(q),'Curated set',false);
+      message('Saved “'+slot.name+'”. Open it in Project & Backup → Project Manager.');
+      window.MNC_PROJECT_MANAGER?.refresh();
+    }else{
+      downloadText(JSON.stringify(q,null,2),slug(name.trim())+'.json','application/json');message('Curated project JSON downloaded. Import it as a separate project.');
+    }
+  }
+  const priorTab=window.MNC_tabChanged;
+  window.MNC_tabChanged=name=>{
+    priorTab?.(name);
+    if(name===ID){render();returnBtn.hidden=true;}
+    else{scrollTop=body.scrollTop;cancelRenders();}
+    if(name==='library'&&$('soCancelArtwork'))$('soCancelArtwork').hidden=!pendingCardDesign?.onCreated;
+    if(name==='studio')returnBtn.hidden=!M.rows(state).some(r=>r.cardId===currentId)&&config()?.rulesId!==currentId;
+  };
+  window.MNC_SET_ORGANIZER_UI={refresh:render};
+})();

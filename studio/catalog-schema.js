@@ -5,13 +5,13 @@ globalThis.MNC_CATALOG_SCHEMA = Object.freeze({
   families:['Character','Critic','Movie','Item','Mega','Jupie Award','Archive','Member','Meme','Moment','Location','Byline','Award','Reaction','Artifact'],
   classifications:['Regular','Secret'],
   statuses:['Draft','In design','Proof','Ready'],
-  rarities:['Unassigned','Common','Uncommon','Rare','Double Rare','Ultra Rare','Hyper Mega Rare','Special'],
+  rarities:['Unassigned','Common','Uncommon','Rare','Double Rare','Ultra Rare','Hyper Mega Rare','Secret Rare','Special'],
   timing:['On reveal','After matchup','End of round','Passive','Before final scoring'],
   characterGroups:{
     Creature:['Monster','Animal','Ghost','Alien'],
     Hero:[], Villain:[], Redshirt:[], Sidekick:[]
   },
-  itemTypes:['Meme','Weapon','Shield','Other','Hot Take','Trash','Unit','Award'],
+  itemTypes:['Meme','Weapon','Bomb','Shield','Food','Drink','Other','Hot Take','Trash','Unit','Award'],
   optionalColumns:{
     collections:['Collection code'],
     cards:['Credit type','Episode badge','Concept credit','Actor credit','Type icon'],

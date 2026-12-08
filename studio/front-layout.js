@@ -212,6 +212,7 @@ globalThis.MNC_FRONT = (() => {
         if(independent.character===true)next.independentFooter.character=true;
       }
     }
+    if(value?.headerAlignment==='center')next.headerAlignment='center';
     if (['number','fraction','label'].includes(value?.numberFormat)) next.numberFormat=value.numberFormat;
     if (['none','outline','pill'].includes(value?.numberBadge)) next.numberBadge=value.numberBadge;
     if (['columns','stacked'].includes(value?.matchLayout)) next.matchLayout=value.matchLayout;
@@ -319,7 +320,70 @@ globalThis.MNC_FRONT = (() => {
     return options;
   }
 
+  // New defaults and an explicit opt-in for saved cards. No legacy geometry
+  // is migrated automatically. Measure the visible ink, not baseline boxes.
+  function centerHeader(card,reset=false){
+    const f=editable(card);f.headerAlignment='center';f.typeIcon=74;
+    if(reset){
+      for(const id of ['family','typeLabel','headerSubtype','cornerIcon']){
+        if(f.text?.[id])for(const key of ['x','y'])delete f.text[id][key];
+        const layer=MNC_LAYOUT.get(card,id);
+        if(layer){for(const key of ['x','y','w','h'])delete layer[key];MNC_LAYOUT.cleanLayer(card,id);}
+      }
+      if(f.offsets?.cornerIcon)delete f.offsets.cornerIcon;
+    }
+  }
+
+  function centeredHeaderRows(card,{ink,quiet=ink,standard=false}={}){
+    const category=MNC_GAME.categoryFor(card.characterCategory);
+    const top={size:16,weight:700,color:quiet,family:'system-ui',spacing:1.6};
+    const main={size:38,weight:700,color:ink,family:standard?'system-ui':'Georgia, serif'};
+    const sub={size:18,weight:500,color:quiet,family:'system-ui'};
+    if(card.family==='Character'){
+      const creature=category?.id==='creature';
+      const type=creature?String(card.characterType||'Creature').trim():category?.name||'Character';
+      const subtype=String(card.characterSubtype||'').trim();
+      const show=effective(card).showCharacterSubtype??true;
+      return [
+        ...(creature?[{id:'family',value:'CREATURE',base:top}]:[]),
+        {id:'typeLabel',value:type,base:main},
+        ...(show&&subtype?[{id:'headerSubtype',value:subtype,base:sub}]:[])
+      ];
+    }
+    const subtype=card.family==='Movie'?(globalThis.MNC_MOVIE_DATA?.values(card)?.season?'SEASON '+MNC_MOVIE_DATA.values(card).season:''):
+      card.family==='Mega'?(card.roleSubtype?.trim()||globalThis.MNC_ASSEMBLY?.partLabel(card)||''):
+      card.family==='Jupie Award'?[card.roleSubtype||card.subtype,card.jupieSeason?'S'+String(card.jupieSeason).replace(/^S/i,''):''].filter(Boolean).join(' · '):
+      card.roleSubtype||(!/^episode\b/i.test(card.subtype||'')?card.subtype:'');
+    return subtype?[{id:'family',value:String(card.family||'Card').toUpperCase(),base:card.family==='Movie'?{...main,size:36}:top},
+      {id:'typeLabel',value:subtype,base:card.family==='Movie'?sub:{...main,size:34}}]:
+      [{id:'family',value:String(card.family||'Card').toUpperCase(),base:main}];
+  }
+  function centeredHeaderGeometry(ctx,card,options){
+    const rows=centeredHeaderRows(card,options).filter(r=>r.value),delta=offset(card,'type');
+    const icon=typeIconBox(card),edit=MNC_LAYOUT.get(card,'cornerIcon')||{};
+    const ix=Number.isFinite(edit.x)?edit.x:icon.x,iy=Number.isFinite(edit.y)?edit.y:icon.y,ih=Number.isFinite(edit.h)?edit.h:icon.h;
+    const center=iy+ih/2,x=options.x+delta.x,width=Math.max(55,ix-x-16);
+    const metrics=r=>{
+      const spec=style(card,r.id,r.base);ctx.font=spec.font;
+      const m=ctx.measureText(r.value),a=m.actualBoundingBoxAscent,d=m.actualBoundingBoxDescent;
+      return {...r,ascent:Number.isFinite(a)&&a>0?a:spec.size*.8,descent:Number.isFinite(d)&&d>=0?d:spec.size*.2};
+    };
+    let measured=rows.map(metrics),gap=5;
+    const height=rs=>rs.reduce((sum,r)=>sum+r.ascent+r.descent,0)+gap*Math.max(0,rs.length-1);
+    // Shrink only default font sizes, respecting explicit typography overrides.
+    if(height(measured)>86){const scale=86/height(measured);measured=rows.map(r=>metrics({...r,base:{...r.base,size:Math.max(10,r.base.size*scale)}}));}
+    let cursor=center-height(measured)/2;
+    return measured.map(r=>{const baseline=cursor+r.ascent;cursor+=r.ascent+r.descent+gap;
+      return {...r,x,y:baseline,base:{...r.base,width}};});
+  }
+
   function addHeader(scene,ctx,card,{x=47,y=99,ink,quiet=ink,standard=false}={}) {
+    if(effective(card).headerAlignment==='center'){
+      for(const row of centeredHeaderGeometry(ctx,card,{x,y,ink,quiet,standard})){
+        MNC_LAYOUT.textLayer(scene,ctx,card,row.id,row.value,row.x,row.y,row.base);
+      }
+      return;
+    }
     const delta=offset(card,'type');
     x+=delta.x;y+=delta.y;
     const heading=(id,value,baseline,style)=>MNC_LAYOUT.textLayer(scene,ctx,card,id,value,x,baseline,style);
@@ -529,7 +593,7 @@ globalThis.MNC_FRONT = (() => {
   function typeIconSize(c) {
     const layout=effective(c);
     const legacy=c.family==='Character'?null:layout.text?.[MNC_GAME.isGameCard(c)?'roleGlyph':'rarityGlyph'];
-    return layout.typeIcon??Math.min(65,legacy?.size??38);
+    return layout.typeIcon??(layout.headerAlignment==='center'?74:Math.min(65,legacy?.size??38));
   }
 
   function typeIconBox(c) {
@@ -540,6 +604,15 @@ globalThis.MNC_FRONT = (() => {
   async function drawTypeIcon(ctx,c,color) {
     const r=typeIconBox(c);
     if(!r.w)return;
+    if(effective(c).headerAlignment==='center'){
+      const {symbol,id}=MNC_SYMBOLS.cardSymbol(state,c);
+      // Opt-in centered defaults use measured glyph bounds, leaving user offsets,
+      // custom backdrops and image symbols under the normal symbol controls.
+      if(symbol.source!=='hidden'&&symbol.backdrop==='none'&&!symbol.offsetX&&!symbol.offsetY){
+        const stamp=await MNC_SYMBOLS.centeredPreview(symbol,160,160,color,id,.90);
+        ctx.drawImage(stamp,r.x,r.y,r.w,r.h);return;
+      }
+    }
     await MNC_SYMBOLS.drawCard(ctx,c,r.x+r.w/2,r.y+r.h/2,r.w,color);
   }
 
@@ -635,13 +708,14 @@ globalThis.MNC_FRONT = (() => {
     }
   }
 
-  const rarityKinds={'Common':'circle','Uncommon':'diamond','Rare':1,'Double Rare':2,'Ultra Rare':3,'Hyper Mega Rare':'telescope'};
+  const rarityKinds={'Common':'circle','Uncommon':'diamond','Rare':1,'Double Rare':2,'Ultra Rare':3,'Hyper Mega Rare':'telescope','Secret Rare':'secret'};
   function rarityKind(rarity){return Object.hasOwn(rarityKinds,rarity)?rarityKinds[rarity]:null;}
   function drawRarity(ctx,kind,x,y,size,color){
     if(!kind||!size)return;
     ctx.save();ctx.translate(x,y);ctx.scale(size/24,size/24);ctx.fillStyle=color;ctx.strokeStyle=color;ctx.lineWidth=1.8;ctx.lineCap='round';ctx.lineJoin='round';
     if(kind==='circle'){ctx.beginPath();ctx.arc(0,0,8,0,Math.PI*2);ctx.stroke();}
     else if(kind==='diamond'){ctx.beginPath();ctx.moveTo(0,-10);ctx.lineTo(8,0);ctx.lineTo(0,10);ctx.lineTo(-8,0);ctx.closePath();ctx.stroke();}
+    else if(kind==='secret'){ctx.beginPath();ctx.moveTo(0,-11);ctx.lineTo(3,-3);ctx.lineTo(11,0);ctx.lineTo(3,3);ctx.lineTo(0,11);ctx.lineTo(-3,3);ctx.lineTo(-11,0);ctx.lineTo(-3,-3);ctx.closePath();ctx.fill();}
     else if(kind==='telescope'){
       ctx.beginPath();ctx.moveTo(-8,-3);ctx.lineTo(7,-10);ctx.lineTo(11,-4);ctx.lineTo(-5,3);ctx.closePath();ctx.stroke();
       ctx.beginPath();ctx.moveTo(-1,1);ctx.lineTo(-1,5);ctx.lineTo(-8,11);ctx.moveTo(-1,5);ctx.lineTo(6,11);ctx.moveTo(-1,5);ctx.lineTo(-1,11);ctx.stroke();
@@ -896,7 +970,7 @@ globalThis.MNC_FRONT = (() => {
   }
 
   return {groups,textFields,settings,editable,effective,offset,box,style,textOffset,draw,paintNameplate,drawCredit,creditLabel,
-    addHeader,attributionBox,addCollection,footerReserve,numberBox,collectionIconBox,typeIconBox,drawTypeIcon,
+    addHeader,centerHeader,centeredHeaderGeometry,attributionBox,addCollection,footerReserve,numberBox,collectionIconBox,typeIconBox,drawTypeIcon,
     footerMode,usesSharedFooter,isSharedFooterLayer,hasAlignedFooter,sharedFooterSettings,footerSettingsFor,startingFooterMode,
     setFooterMode,footerLayers,creditLayoutSettings,autoFooter,autoFooterGeometry,footerBand,compactCreditBox,characterDivider,addFooterDivider,footerTreatment,addFooterBacking,rarityKind,drawRarity,badgeActive,badgeBase,badgeBoxes,
     episodeBadgeBox,drawEpisodeBadge,wrap,values,hex,mix,tone,surfaceText,emojiFont};

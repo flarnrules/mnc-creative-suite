@@ -124,7 +124,10 @@ globalThis.MNC_CARD_METADATA = (() => {
     }
     let number=0;
     const blocks=project?.setPlan?.groups?.map(group=>[MNC_SET_PLAN.definition(group.id).name,group.target])||numberBlocks;
-    const slots=blocks.flatMap(([group,count])=>Array.from({length:count},()=>{
+    const production=project?.setOrganizerProduction;
+    const slots=production?.version===1&&Array.isArray(production.roster)?production.roster.slice(0,production.baseTarget).map(row=>({
+      number:row.number,group:[row.family,row.subtype,row.subsubtype].filter(Boolean).join(' · '),cards:numbered.get(row.number)||[]
+    })):blocks.flatMap(([group,count])=>Array.from({length:count},()=>{
       number++;
       return {number,group,cards:numbered.get(number)||[]};
     }));

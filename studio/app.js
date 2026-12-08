@@ -832,7 +832,7 @@ const MNC_SEARCH=(()=>{
   return {index,search};
 })();
 
-async function chooseMovieForNewCard(){
+async function chooseMovieForNewCard(initialQuery=""){
   const dialog=document.createElement('dialog');
   dialog.className='panel';dialog.style.cssText='width:min(94vw,520px);max-height:85dvh;overflow:auto;padding:16px;color:var(--text);background:var(--panel,#20252a);';
   dialog.setAttribute('aria-labelledby','moviePickerHeading');
@@ -883,22 +883,22 @@ async function chooseMovieForNewCard(){
       else if(e.key==='Enter'){e.preventDefault();choose(hits[active]);}
     };
   });
-  reindex();rebuild();dialog.showModal();search.focus();
+  search.value=initialQuery;reindex();rebuild();dialog.showModal();search.focus();search.select();
   MNC_MOVIE_DATA.refreshPublic().then(()=>{if(dialog.isConnected&&state===project){lib=MNC_MOVIE_DATA.library(state);reindex();rebuild();}}).catch(()=>{if(dialog.isConnected&&!idx.length)status.textContent='Public database unavailable. Import your workbook under Database options.';});
   return chosen;
 }
 
-async function beginCardArtwork(family,profile,{designId,characterSubtype,assetId}={}){
-  let movie={};
+async function beginCardArtwork(family,profile,{designId,characterSubtype,assetId,movieTitle="",organizerTitle="",onCreated}={}){
+  const project=state;let movie={};
   if(family==='Movie'){
-    movie=await chooseMovieForNewCard();if(!movie)return;
+    movie=await chooseMovieForNewCard(movieTitle.replace(/\s*\(\d{4}\)$/,""));if(!movie||state!==project)return;
     // Even when launched from an artwork tile, confirm the film before artwork.
     assetId='';
   }
-  if(assetId&&artById(assetId))return createCard(assetId,family,profile,{designId,characterSubtype});
+  if(assetId&&artById(assetId)){const card=createCard(assetId,family,profile,{designId,characterSubtype});onCreated?.(card);return card;}
   const design=state.templates.find(item=>designId&&item.id===designId);
   const name=[profile?.type||profile?.category||profile?.name||family,characterSubtype,design?.name].filter(Boolean).join(' · ');
-  pendingCardDesign={family,profile,designId,characterSubtype,name:movie.movieRecord?(designId?design?.name||'Movie':'Movie Scorecard')+' · '+movie.movieRecord.film:name,...movie};
+  pendingCardDesign={family,profile,designId,characterSubtype,onCreated,name:movie.movieRecord?(designId?design?.name||'Movie':'Movie Scorecard')+' · '+movie.movieRecord.film:organizerTitle||name,...movie};
   $('assetSearch').value=$('assetFilter').value='';
   $('assetScroll').scrollTop=0;
   tab('library');
@@ -908,7 +908,7 @@ function finishCardArtwork(assetId=''){
   const request=pendingCardDesign;
   if(!request||assetId&&!artById(assetId))return;
   pendingCardDesign=null;
-  return createCard(assetId,request.family,request.profile,request);
+  const card=createCard(assetId,request.family,request.profile,request);request.onCreated?.(card);return card;
 }
 
 function cardDraft(assetId,family='Character',profile,{designId,characterSubtype}={}) {
@@ -929,8 +929,9 @@ function cardDraft(assetId,family='Character',profile,{designId,characterSubtype
     characterCategory:profile.category||'',characterType:profile.type||'',roleSubtype:profile.subtype||''
   });
   applyStartingDesign(card,profile?.id,designId);
-  if(family==='Movie'&&!designId&&(!MNC_MOVIE_DATA.active(card)||MNC_MOVIE_DATA.design(card)?.variant!=='scorecard')){
-    MNC_MOVIE_DATA.applyPreset(card,'scorecard',{movieEpisodeLibrary:{episodes:[]}});
+  if(family==='Movie'&&!designId){
+    if(!MNC_MOVIE_DATA.active(card)||MNC_MOVIE_DATA.design(card)?.variant!=='scorecard')MNC_MOVIE_DATA.applyPreset(card,'scorecard',{movieEpisodeLibrary:{episodes:[]}});
+    else if(MNC_MOVIE_DATA.design(card)?.scorecardRevision!==2)MNC_MOVIE_DATA.upgradeScorecard(card);
   }
   if(characterSubtype){card.characterSubtype=characterSubtype;card.subtype=characterSubtype;}
   if(asset?.id===game.ashArt.id){
@@ -989,6 +990,7 @@ function createCard(assetId,family='Character',profile,options) {
     layout.footerTreatment=front.footerTreatment(stock.treatment);
     layout.creditLayout=front.creditLayoutSettings({...stock.creditLayout,enabled:true,autoFit:true,autoFitExplicit:true,verticalAlign:'center'});
     card.footerAutoLayout=true;
+    front.centerHeader(card);
   }
   card.id=uniqueId(game.role(card)?'MNC-LX':'MNC-P',state.cards);
   if(family==='Movie'){
@@ -1101,7 +1103,7 @@ function refreshFoilCardOptions(){dropDownOptions($('foilCard'),state.cards.map(
 function readFoil(){return {mode:$('foilMode').value,mask:$('foilMask').value,strength:+$('foilStrength').value,scale:+$('foilScale').value,angle:+$('foilAngle').value,textureAssetId:cardById($('foilCard').value)?.foilRecipe?.textureAssetId||''}}
 function populateFoil(){let c=cardById($('foilCard').value);let r=c?.foilRecipe||{};$('foilMode').value=r.mode||'None';$('foilMask').value=r.mask||'whole';$('foilStrength').value=r.strength??.45;$('foilScale').value=r.scale??1;$('foilAngle').value=r.angle??0}
 function renderSummary(){window.MNC_showCatalogStatus?.();let p=state;$('projectSummary').innerHTML=`<div><b>${p.assets.length}</b><small>Images / GIFs</small></div><div><b>${p.cards.length}</b><small>Card designs</small></div><div><b>${p.sheets.reduce((n,s)=>n+s.slots.filter(id=>cardById(id)).length,0)}</b><small>Queued print slots</small></div>`}
-function refreshAll(){refreshAssetsFilter();renderLibrary();refreshStudio();refreshFoilCardOptions();renderFoil();renderSheets();renderSummary();if(activeTab==='backs')window.MNC_refreshBackDesigner?.();if(activeTab==='layoutDesigner')window.MNC_refreshLayoutDesigner?.();if(activeTab==='visualLanguage')window.MNC_refreshDesigns?.();}
+function refreshAll(){refreshAssetsFilter();renderLibrary();refreshStudio();refreshFoilCardOptions();renderFoil();renderSheets();renderSummary();if(activeTab==='backs')window.MNC_refreshBackDesigner?.();if(activeTab==='layoutDesigner')window.MNC_refreshLayoutDesigner?.();if(activeTab==='visualLanguage')window.MNC_refreshDesigns?.();window.MNC_SET_ORGANIZER_UI?.refresh();}
 /* Shared canvas rendering for the designers, labs, and exports. */
 function cardCutRadius(c){
  const radius=Number(c.cutRadius??38);
@@ -1630,6 +1632,7 @@ function printPageCommands(sheet,back,refs,number,project) {
 async function exportPDF(){
   const button=$('pdfExport');
   if(!state.sheets.some(sheet=>sheet.slots.some(id=>cardById(id))))return;
+  if(state.setOrganizerProduction&&state.lx26PrintPlan&&!MNC_SET_ORGANIZER.queueMatches(state)&&!confirm('This print queue differs from the active LX26 roster or has digital foil enabled. Return to Set Organizer and rebuild for final production. Export the current manual/proof queue anyway?'))return;
   const project={...state,sheets:deep(state.sheets),cards:deep(state.cards),assets:[...state.assets],backDesigns:deep(state.backDesigns)};
   const cardsById=new Map(project.cards.map(card=>[card.id,card]));
   button.disabled=true;button.textContent='Preparing PDF…';

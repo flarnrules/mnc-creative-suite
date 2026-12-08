@@ -1,0 +1,65 @@
+/* Scoped visual set workspace: existing card layout and renderers are unchanged. */
+#setOrganizer{gap:8px}
+#setOrganizer .sectionhead{margin-bottom:0}
+#setOrganizer .sectionhead h2{margin:0}
+.so-summary{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:9px 13px;flex:none}
+.so-summary strong{font-size:14px;color:var(--text)}
+.so-summary progress{flex:1 1 140px;min-width:70px;height:7px;accent-color:var(--lime)}
+.so-summary .tiny{flex-basis:100%;margin:0}
+.so-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:none}
+.so-tools input{min-width:120px;flex:1 1 160px}
+.so-tools select{flex:0 1 auto;width:auto}
+.so-tools button{min-height:36px}
+.so-scroll{padding-bottom:8px}
+.so-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--so-width,170px)),1fr));gap:10px;align-items:start}
+.so-tile{min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:9px;padding:7px;display:flex;flex-direction:column;gap:6px;overflow:hidden}
+.so-tile.so-holo{border-top:2px solid #a59ad6}
+.so-tile.so-review{border-left:2px solid #cc9f66}
+.so-tile.so-returned{outline:2px solid var(--lime);outline-offset:-2px}
+.so-tile-head{display:flex;min-width:0;gap:3px 7px;justify-content:space-between;align-items:baseline;flex-wrap:wrap;color:var(--muted)}
+.so-tile-head strong{font-variant-numeric:tabular-nums;font-size:12px;color:var(--text)}
+.so-tile-head span{font-size:10px}
+.so-card-front{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:7px;border-radius:7px;aspect-ratio:5/7;width:100%;min-width:0;padding:0;background:#10141b;border:1px solid var(--line);color:var(--muted);overflow:hidden}
+.so-card-front canvas{display:block;width:100%;height:100%;object-fit:contain;aspect-ratio:5/7}
+.so-card-front:focus-visible,.so-picker-row:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+.so-empty .so-card-front{padding:8px;border:1px dashed #6a7687;background:var(--panel2)}
+.so-empty .so-card-front strong{font-size:13px;overflow-wrap:anywhere;color:var(--text)}
+.so-plus{font-size:25px;line-height:1;color:var(--lime)}
+.so-tile-text{display:flex;flex-direction:column;gap:3px;min-height:54px}
+.so-tile-text strong{font-size:13px;line-height:1.25;overflow-wrap:anywhere}
+.so-tile-text .tiny{font-size:10px;line-height:1.2}
+.so-issue{font-size:11px;color:#efc58b;overflow-wrap:anywhere}
+.so-good{font-size:11px;color:#b5d7bc}
+.so-tile-actions{display:flex;gap:4px;flex-wrap:wrap}
+.so-tile-actions button{flex:1 1 auto;font-size:11px;padding:5px;min-height:30px}
+.so-bottom{flex:none;padding:8px 12px;display:grid;gap:6px}
+.so-print-info{font-size:12px;color:var(--text);font-variant-numeric:tabular-nums}
+.so-rules{display:flex;flex-wrap:wrap;gap:5px;align-items:center;font-size:12px}
+.so-rules button,.so-print-actions button{font-size:12px;min-height:33px;padding:6px 9px}
+.so-status{flex:none;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.so-error{color:var(--red)}
+.so-picker{width:min(94vw,520px);max-height:86dvh;overflow:auto;border:1px solid var(--line);background:var(--panel);color:var(--text);padding:12px}
+.so-picker h3{margin:0 0 8px;overflow-wrap:anywhere}
+.so-picker input{width:100%;margin-bottom:8px}
+.so-picker-results{display:grid;gap:5px;max-height:min(52dvh,480px);overflow:auto;overscroll-behavior:contain}
+.so-picker-row{display:flex;align-items:center;text-align:left;gap:10px;width:100%;min-width:0;padding:5px}
+.so-picker-row[aria-selected=true]{outline:1px solid var(--lime);outline-offset:-1px;background:var(--panel2)}
+.so-picker-row>div:last-child{flex:1;min-width:0;display:grid;gap:4px;overflow-wrap:anywhere}
+.so-picker-thumb{flex:0 0 76px;width:76px;aspect-ratio:5/7;background:#10141b;display:grid;place-items:center;overflow:hidden;font-size:10px;color:var(--muted)}
+.so-picker-thumb canvas{width:100%;height:auto;display:block}
+#setOrganizer [hidden],.so-picker [hidden]{display:none!important}
+@media(max-width:700px){
+  #setOrganizer{gap:5px}
+  .so-summary{padding:5px 8px;gap:4px}
+  .so-summary strong{font-size:12px}
+  .so-summary .tiny{font-size:10px}
+  .so-tools{gap:4px}
+  .so-tools input{width:100%;flex-basis:100%}
+  .so-tools select{flex:1 1 80px}
+  .so-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .so-bottom{padding:6px;gap:4px}
+  .so-print-actions{gap:4px}
+  .so-print-actions button,.so-rules button{font-size:11px;padding:4px 6px;min-height:34px}
+  .so-tile-actions button{min-height:38px}
+  .so-status:empty{display:none}
+}

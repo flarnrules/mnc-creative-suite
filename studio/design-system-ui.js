@@ -194,6 +194,7 @@
   };
   $('setNumberPreview').onclick=()=>{$('setNumbering').hidden=false;$('setNumbering').open=true;renderNumbering();};
   $('setApplyNumbers').onclick=()=>{
+    if(state.setOrganizerProduction?.version===1){setStatus('setNumberWarning','LX26 production roster is active. Use Set Organizer → Sync number & rarity.',true);return;}
     if(planModel.issueFor(plan(),state.cards,state.catalogCollections).length)return;
     const rows=planModel.slots(plan()).filter(slot=>cardById(slot.cardId));
     const assigned=new Set(rows.map(slot=>slot.cardId));
