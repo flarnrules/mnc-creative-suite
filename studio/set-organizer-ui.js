@@ -245,7 +245,7 @@
             c=cardById(g.memberIds[parts.findIndex(x=>x.number===number)])||c;
           }else{
             const slot=rowNow(number);
-            if(family==='Movie'&&!M.titleMatches(c,slot)){alert('The selected film differs from the planned slot. The new card has been saved but not linked.');return;}
+            if(family==='Movie'&&(!M.titleMatches(c,slot)||!M.roleMatches(c,slot))){alert('The selected film or episode differs from the planned slot. The new card has been saved but not linked. Choose the correct episode.');return;}
             if(family!=='Movie')editCardFields(c,{title:slot.title,...(family==='Item'?{roleSubtype:profile.subtype,subtype:profile.subtype}:{}),...(slot.family==='The Golden Jupie'?{conceptId:'golden-jupie'}:{})});
             if(config())updateFields(c,slot);
             M.setLink(project,slot,c.id);

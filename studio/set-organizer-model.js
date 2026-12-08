@@ -17,10 +17,17 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
   const cardNumber=c=>/^\d+(?:\/\d+)?$/.test(str(c?.collectorNumber))?Number(str(c.collectorNumber).split('/')[0]):0;
   const titleKey=(v,f)=>key(f==='Movie'?str(v).replace(/\s*\(\d{4}\)\s*$/,''):v);
 
+  function expectedEpisode(r){
+    return r.family==='Movie'&&key(r.subtype)==='season1'&&/^\d+$/.test(str(r.typeNumber))?Number(r.typeNumber):0;
+  }
+  function movieEpisode(c){
+    return Number(c.movieData?.source?.episode||c.episode||globalThis.MNC_MOVIE_DATA?.values(c)?.episode)||0;
+  }
   function roleMatches(c,r){
     if(!c||!r.family)return false;
     if(r.family==='The Golden Jupie')return ['Item','Jupie Award','The Golden Jupie','Golden Jupie','Award'].includes(c.family);
     if(family(r)!==c.family)return false;
+    if(c.family==='Movie'&&expectedEpisode(r)&&movieEpisode(c)&&movieEpisode(c)!==expectedEpisode(r))return false;
     if(c.family==='Character')return key(c.characterCategory)===key(r.subtype)&&
       (r.subtype!=='Creature'||key(c.characterType)===key(r.subsubtype));
     if(c.family==='Item')return !r.subtype||key(c.roleSubtype||c.subtype)===key(r.subtype);
@@ -209,7 +216,8 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
     const out=[];
     if(!r.title)out.push('Name the slot');
     if(!titleMatches(c,r))out.push('Name differs');
-    if(!roleMatches(c,r))out.push('Type differs');
+    if(!roleMatches(c,r))out.push(c.family==='Movie'&&expectedEpisode(r)?'Wrong episode (expected EP '+expectedEpisode(r)+')':'Type differs');
+    else if(p.setOrganizerProduction&&expectedEpisode(r)&&movieEpisode(c)!==expectedEpisode(r))out.push('Link episode '+expectedEpisode(r));
     if(p.setOrganizerProduction&&!metadataMatches(p,c,r))out.push('Number / rarity / set');
     if(!hasArtwork(p,c))out.push('Artwork missing');
     return out;
@@ -257,5 +265,5 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
     q.packPlan=null;
     return q;
   }
-  return {copy,pad,numbered,cardNumber,copies,glyphs,holo,family,label,cardLabel,group,roleMatches,titleMatches,titleKey,nativeRows,rows,findCard,validateRoster,validatePlan,importPlan,autoLink,setLink,rename,metadataFields,metadataMatches,issues,hasArtwork,blockers,sheets,queueMatches,curated};
+  return {copy,pad,numbered,cardNumber,copies,glyphs,holo,family,label,cardLabel,group,expectedEpisode,movieEpisode,roleMatches,titleMatches,titleKey,nativeRows,rows,findCard,validateRoster,validatePlan,importPlan,autoLink,setLink,rename,metadataFields,metadataMatches,issues,hasArtwork,blockers,sheets,queueMatches,curated};
 })();
