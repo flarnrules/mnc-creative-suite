@@ -72,7 +72,7 @@ globalThis.MNC_BACKS = (() => {
     for(const key of ['color','outlineColor','shadowColor'])layer[key]=color(value[key],layer[key]);
     layer.font=pick(value.font,['system','sans','serif','mono'],layer.font);
     layer.align=pick(value.align,['left','center','right'],layer.align);
-    layer.shape=pick(value.shape,['rectangle','rounded','ellipse','diamond'],layer.shape);
+    layer.shape=pick(value.shape,['rectangle','rounded','ellipse','diamond','star'],layer.shape);
     layer.fit=pick(value.fit,['contain','cover','stretch'],layer.fit);
     layer.blend=pick(value.blend,blends,layer.blend);
     return layer;

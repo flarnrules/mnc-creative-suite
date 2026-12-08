@@ -4,6 +4,18 @@
   const fonts={system:'system-ui',sans:'Arial, sans-serif',serif:'Georgia, serif',mono:'"Courier New", monospace'};
   const radians=degrees=>degrees*Math.PI/180;
   const center={x:CW/2,y:CH/2};
+  // One upright five-point star, normalized to the existing layer box.
+  // The wider inner radius leaves space for independent overlaid text.
+  const starUnit=(()=>{
+    const points=Array.from({length:10},(_,i)=>{
+      const angle=-Math.PI/2+i*Math.PI/5,r=i%2===0?1:.50;
+      return {x:Math.cos(angle)*r,y:Math.sin(angle)*r};
+    });
+    const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+    const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+    return points.map(p=>({x:(p.x-minX)/(maxX-minX)-.5,y:(p.y-minY)/(maxY-minY)-.5}));
+  })();
+
 
   function bounds(layer) {
     return {x:layer.x*CW/100,y:layer.y*CH/100,w:layer.w*CW/100,h:layer.h*CH/100};
@@ -107,6 +119,12 @@
       case 'ellipse': ctx.ellipse(0,0,w/2,h/2,0,0,Math.PI*2);break;
       case 'diamond':
         ctx.moveTo(0,-h/2);ctx.lineTo(w/2,0);ctx.lineTo(0,h/2);ctx.lineTo(-w/2,0);ctx.closePath();break;
+      case 'star':
+        for(const [i,point] of starUnit.entries()){
+          if(i===0)ctx.moveTo(point.x*w,point.y*h);
+          else ctx.lineTo(point.x*w,point.y*h);
+        }
+        ctx.closePath();break;
       case 'rounded': ctx.roundRect(-w/2,-h/2,w,h,layer.radius);break;
       default: ctx.rect(-w/2,-h/2,w,h);
     }

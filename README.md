@@ -1,7 +1,13 @@
 # MNC Creative Suite for GitHub Pages
 
-The v0.10.12 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Season cards can be created without artwork. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
+The v0.10.13 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Season cards can be created without artwork. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
 
+
+## v0.10.13 — Back Designer star shapes and desktop startup
+
+- Select a shape layer in Back Designer and choose **Shape → Star** for an upright five-point star. All existing layer properties, including size, placement, outline, shadow, opacity, rotation and grouping, remain editable. Existing diamond layers are not changed automatically; Undo restores the previous choice.
+- Star layers are retained across project JSON exports and reloads and rendered by the same back renderer used for print proofs.
+- The separate v0.10.13 desktop launcher opens its already installed, valid release directly instead of scanning unrelated archived ZIPs. No older archives are deleted, and missing or invalid requested releases still report errors. Local projects remain disk-backed.
 
 ## v0.10.12 — Season Scorecard and holo layers
 
