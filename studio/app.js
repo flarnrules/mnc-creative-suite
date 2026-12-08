@@ -60,6 +60,7 @@ function restoreProject(saved) {
     const card={...MNC_CARD_METADATA.migrate(game.migrateCharacter(value),next.catalogCollections[value.collectionId])};
     if (card.frontLayout) card.frontLayout=front.settings(card.frontLayout);
     if (card.layoutDesign) card.layoutDesign=MNC_LAYOUT.normalize(card.layoutDesign);
+    globalThis.MNC_FOIL_IMPRINTS?.restore(card);
     MNC_OUTER_BORDER.setJoin(card,card.joinedBorder);
     if (card.artCutout) card.artCutout=MNC_ART_CUTOUT.normalize(card.artCutout);
     if (card.mirrorMask) card.mirrorMask=MNC_MIRROR_MASK.normalize(card.mirrorMask);
@@ -107,10 +108,17 @@ function browserSaveStatus(short,long=short){
   cardSaveStatus(short);
   if($('saveStatus'))$('saveStatus').textContent=long;
 }
+function storageErrorDetail(error=storageProblem){
+  if(!error)return storageMode==='legacy'?'IndexedDB is unavailable in this browser.':'Project storage has not finished opening.';
+  const detail=error.name==='QuotaExceededError'?'Browser storage is full. Free device space or export a backup.':(error.message||String(error));
+  return (error.name&&error.name!=='Error'?error.name+': ':'')+detail;
+}
 function showStorageError(error){
-  const quota=error?.name==='QuotaExceededError';
-  const detail=quota?'Browser storage is full. Free device space or export a backup.':(error?.message||'Browser storage is unavailable.');
-  browserSaveStatus('Not saved — export a project backup.','Autosave failed: '+detail+' Your current edits are still open; export JSON before leaving.');
+  const detail=storageErrorDetail(error);
+  // Local disk mode must not hide a failed browser project slot. Do not claim
+  // an autosave succeeded, or save a fallback state over an unreadable project.
+  cardSaveStatus('Not saved — export a project backup.');
+  if($('saveStatus'))$('saveStatus').textContent='Autosave failed: '+detail+' Your current edits are still open; export JSON before leaving.';
   console.warn('Project autosave failed',error);
 }
 function showSaved(){
@@ -177,12 +185,9 @@ function persist(){
   saveTimer=setTimeout(writeAutosave,250);
 }
 async function saveImportedProject(){
-  // A deliberate import can recover from a failed initialization, but the
-  // existing database is never overwritten by an automatic startup save.
-  if(storageMode==='blocked'&&globalThis.indexedDB){
-    try{await MNC_PROJECT_STORAGE.read(storageKey);storageMode='indexeddb';storageProblem=null;}
-    catch(error){showStorageError(error);return false;}
-  }
+  // Never reset blocked storage and overwrite its unreadable active snapshot
+  // just because an unrelated key can be read. New-project imports are isolated.
+  if(storageMode==='blocked'){showStorageError(storageProblem);return false;}
   persist();
   if(saveInFlight)await saveInFlight;
   return writeAutosave();
@@ -300,7 +305,7 @@ function catalogCard(card) {
   return Boolean(card?.catalogId&&!card.catalogUnlisted);
 }
 function inWorkingCatalog(card) {
-  return Boolean(card&&!card.catalogUnlisted&&(catalogCard(card)||game.isGameCard(card)||card.family==='Movie'));
+  return Boolean(card&&!card.catalogUnlisted&&(catalogCard(card)||game.isGameCard(card)||['Movie','Season'].includes(card.family)));
 }
 function collectionFor(card) {
   return catalogCard(card)?state.catalogCollections?.[card.collectionId]:undefined;
@@ -342,7 +347,7 @@ function designPreset(c,id,name,{typeDefaultFor}={}) {
     artBorder:c.artBorder||'solid',artRadius:c.artRadius??24,nameplate:c.nameplate||'solid',
     artShapeId:c.artShapeId||'',nameplateShapeId:c.nameplateShapeId||'',
     frontLayout,
-    layoutDesign:c.layoutDesign||null,
+    layoutDesign:MNC_FOIL_IMPRINTS.withoutImprints(c.layoutDesign)||null,
     appearance
   });
 }
@@ -383,8 +388,8 @@ function applyDesignPreset(c,t,{refresh=true}={}) {
   if(t.layers)c.layers=deep(t.layers);
   if(t.frontLayout)c.frontLayout=front.settings(t.frontLayout);
   else delete c.frontLayout;
-  if(t.layoutDesign)c.layoutDesign=MNC_LAYOUT.normalize(t.layoutDesign);
-  else delete c.layoutDesign;
+  const nextLayout=MNC_FOIL_IMPRINTS.withImprints(c,t.layoutDesign?MNC_LAYOUT.normalize(t.layoutDesign):undefined);
+  if(nextLayout)c.layoutDesign=nextLayout;else delete c.layoutDesign;
   if(t.appearance){
     for(const key of presetAppearanceFields){
       if(!Object.hasOwn(t.appearance,key))continue;
@@ -523,7 +528,7 @@ function typeDefaultEdits(card){
   }
   for(const [fields,source] of [[cardTypeDefaultLayout,preset],[cardTypeDefaultAppearance,preset.appearance]]){
     for(const key of fields){
-      const value=source[key]??undefined;
+      const value=key==='layoutDesign'?MNC_FOIL_IMPRINTS.withImprints(card,source[key]):source[key]??undefined;
       record(key,value);
       if(catalogEdits&&Object.hasOwn(catalogEdits,key)){
         if(value===undefined)delete catalogEdits[key];
@@ -612,6 +617,7 @@ function attachListeners(){
      if(key==='lore')editCardFields(c,{quote:c.lore});
      if(key==='family'){
        c.parentFamily=game.parentFamily(c.family);
+       if(c.family==='Season'&&!c.seasonNumber)MNC_SEASON_CARD.init(c,1,{rename:false});
        if(['Mega','Jupie Award'].includes(c.family)){
          const defaults=game.newFields(c.family);
          // A deliberate role change enables the new role without silently
@@ -670,7 +676,7 @@ function attachListeners(){
  $('pdfExport').onclick=exportPDF;
  $('printManifest').onclick=downloadManifest;
  $('exportProject').onclick=()=>downloadText(JSON.stringify(state,null,2),'mnc_creative_suite_backup_'+new Date().toISOString().slice(0,10)+'.json','application/json');
- $('importProject').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(storageMode==='indexeddb'&&window.MNC_PROJECT_MANAGER){e.target.value='';window.MNC_PROJECT_MANAGER.importFile(f);return;}try{const loaded=JSON.parse(await f.text());const next=restoreProject(loaded);if(!confirm('Replace current project with this backup?'))return;state=next;currentId=state.cards.find(inWorkingCatalog)?.id||state.cards[0]?.id;imageCache.clear();window.MNC_clearCatalogImport?.();await window.MNC_DISK?.refreshAssets();refreshAll();const saved=await saveImportedProject();alert(saved?'Project restored and saved in this browser.':'Project restored for this session, but browser autosave failed. Export a JSON backup before closing.')}catch(err){alert('Cannot import project: '+err.message)}finally{e.target.value=''}};
+ $('importProject').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(window.MNC_PROJECT_MANAGER){e.target.value='';window.MNC_PROJECT_MANAGER.importFile(f);return;}try{const loaded=JSON.parse(await f.text());const next=restoreProject(loaded);if(!confirm('Replace current project with this backup?'))return;state=next;currentId=state.cards.find(inWorkingCatalog)?.id||state.cards[0]?.id;imageCache.clear();window.MNC_clearCatalogImport?.();await window.MNC_DISK?.refreshAssets();refreshAll();const saved=await saveImportedProject();alert(saved?'Project restored and saved in this browser.':'Project restored for this session, but browser autosave failed. Export a JSON backup before closing.')}catch(err){alert('Cannot import project: '+err.message)}finally{e.target.value=''}};
  $('exportCardsCSV').onclick=()=>{
    const keys=['id','title','family','parentFamily','rarity','rarityGlyph','symbols','sourceAssetId','artist','creditType','conceptCredit','actorCredit',
      'typeIconGlyph','typeIconAsset',
@@ -891,6 +897,10 @@ async function chooseMovieForNewCard(initialQuery=""){
 
 async function beginCardArtwork(family,profile,{designId,characterSubtype,assetId,movieTitle="",organizerTitle="",onCreated}={}){
   const project=state;let movie={};
+  if(family==='Season'){
+    const seasonNumber=await MNC_SEASON_CARD.choose(profile?.seasonNumber||1);if(!seasonNumber||state!==project)return;
+    const card=createCard('',family,profile,{designId,seasonNumber});onCreated?.(card);return card;
+  }
   if(family==='Movie'){
     movie=await chooseMovieForNewCard(movieTitle.replace(/\s*\(\d{4}\)$/,""));if(!movie||state!==project)return;
     // Even when launched from an artwork tile, confirm the film before artwork.
@@ -912,7 +922,7 @@ function finishCardArtwork(assetId=''){
   const card=createCard(assetId,request.family,request.profile,request);request.onCreated?.(card);return card;
 }
 
-function cardDraft(assetId,family='Character',profile,{designId,characterSubtype}={}) {
+function cardDraft(assetId,family='Character',profile,{designId,characterSubtype,seasonNumber}={}) {
   const asset=artById(assetId);
   const gameplay=Object.hasOwn(game.roles,family);
   const card={
@@ -921,7 +931,7 @@ function cardDraft(assetId,family='Character',profile,{designId,characterSubtype
     sourceAssetId:asset?.id||'',artworkFilename:asset?catalog.filenameFor(asset):'',artist:'',lore:'',sourceRef:asset?'Asset: '+asset.originalFilename:'',
     edition:'2026 Preview',set:game.release,fit:'cover',zoom:1,panX:0,panY:0,
     typeSymbolMode:'standard',collectionSymbolMode:'standard',
-    template:family==='Movie'?'Standard':family==='Archive'?'Archive':'Full Art',artworkProfile:'standard',accent:asset?.accent||'#bbac8b',
+    template:['Movie','Season'].includes(family)?'Standard':family==='Archive'?'Archive':'Full Art',artworkProfile:'standard',accent:asset?.accent||'#bbac8b',
     titlePosition:[.075,.075],creditPosition:[.07,.958],microPosition:[.93,.958],
     showStats:false,gameData:{},tags:[],foilRecipe:{mode:'None',strength:.45,scale:1,angle:0,mask:'whole'}
   };
@@ -930,6 +940,7 @@ function cardDraft(assetId,family='Character',profile,{designId,characterSubtype
     characterCategory:profile.category||'',characterType:profile.type||'',roleSubtype:profile.subtype||''
   });
   applyStartingDesign(card,profile?.id,designId);
+  if(family==='Season')MNC_SEASON_CARD.init(card,seasonNumber||profile?.seasonNumber||1,{style:!designId&&!front.hex(card.mainColor)});
   if(family==='Movie'&&!designId){
     if(!MNC_MOVIE_DATA.active(card)||MNC_MOVIE_DATA.design(card)?.variant!=='scorecard')MNC_MOVIE_DATA.applyPreset(card,'scorecard',{movieEpisodeLibrary:{episodes:[]}});
     else if(MNC_MOVIE_DATA.design(card)?.scorecardRevision!==3)MNC_MOVIE_DATA.upgradeScorecard(card);
@@ -952,6 +963,7 @@ function openNewCard(card) {
   tab('studio');
   window.MNC_editCardSection?.('content');
   if(card.family==='Movie'){const p=$('movieDataCardPanel');if(p)p.open=true;const project=state;const original=card.title;MNC_MOVIE_DATA.refreshPublic().then(()=>{if(state!==project||!state.cards.includes(card)||card.movieData?.source||card.title!==original||!card.movieAutoTitle)return;const row=MNC_MOVIE_DATA.findRecord(card,state);if(row){MNC_MOVIE_DATA.link(card,row,MNC_MOVIE_DATA.library(state).source);persist();if(currentId===card.id)refreshStudio();}}).catch(()=>{});}
+  if(card.family==='Season')$('seasonDataCardPanel').open=true;
   if(!compactWorkspace?.matches){
     $('c_title').focus({preventScroll:true});
     $('c_title').select();
@@ -971,7 +983,7 @@ function assemblyCloneFactory(){
     card.collectorNumber='';card.releaseReady=false;card.catalogStatus='Draft';
     if(group.kind==='mega'){card.family='Mega';card.parentFamily='Character';}
     for(const key of ['catalogId','catalogUnlisted','collectionId','classification','conceptId','catalogEdits','catalogSource',
-      'assemblyId','joinedBorder','foilImprintAssetId','artCutout','shapePreview'])delete card[key];
+      'assemblyId','joinedBorder','foilImprintAssetId','foilImprints','artCutout','shapePreview'])delete card[key];
     return card;
   };
 }
@@ -1075,6 +1087,8 @@ function refreshStudio(){
   pane.hidden=$('cardPreview').hidden=!c;
   const moviePanel=$('movieDataCardPanel');
   if(moviePanel){moviePanel.hidden=c?.family!=='Movie';if(c?.family==='Movie')MNC_MOVIE_DATA.renderPanel($('movieDataCardBody'),c,{mutate:fn=>{fn(c);persist();refreshStudio();},refresh:()=>refreshStudio(),openLayout:()=>{tab('layoutDesigner');window.MNC_openMovieData?.();},openLayer:id=>{tab('layoutDesigner');window.MNC_openMovieLayer?.(id);}});}
+  const seasonPanel=$('seasonDataCardPanel');
+  if(seasonPanel){seasonPanel.hidden=c?.family!=='Season';if(c?.family==='Season')MNC_SEASON_CARD.renderPanel($('seasonDataCardBody'),c,{mutate:fn=>{fn(c);persist();refreshStudio();},refresh:()=>refreshStudio(),openLayout:()=>{tab('layoutDesigner');window.MNC_openSeasonGrid?.();},openFoil:()=>window.MNC_openFoilForLayer?.(c,'background')});}
   $('cardPreviewEmpty').hidden=!!c;
   renderCardList();
   setPreviewTitle(c);
@@ -1187,17 +1201,12 @@ async function drawCard(c,cv,{foil=false,recipe=null,rounded=false,onLayout,onLa
 
 function cardScene(ctx,c,options){
  const scene=MNC_LAYOUT.scene(ctx,c);
- if(game.isGameCard(c)&&window.MNC_addGameLayers)window.MNC_addGameLayers(scene,ctx,c,options);
+ if(c.family==='Season')MNC_SEASON_CARD.addLayers(scene,ctx,c,options);
+ else if(game.isGameCard(c)&&window.MNC_addGameLayers)window.MNC_addGameLayers(scene,ctx,c,options);
  else if(c.template==='Standard'&&window.MNC_addContentLayers)window.MNC_addStandardLayers(scene,ctx,c,options);
  else addLegacyLayers(scene,ctx,c,options);
  window.MNC_addExtraLayers?.(scene,c);
- if(options.includeImprint!==false&&c.foilImprintAssetId){
-   const source=assetURI(artById(c.foilImprintAssetId));
-   scene.add('foilImprint',MNC_LAYOUT.full(),async ctx=>{
-     const image=await imgLoad(source);
-     if(image)ctx.drawImage(image,0,0,CW,CH);
-   },{empty:!source,hit:'none'});
- }
+ if(options.includeImprint!==false)MNC_FOIL_IMPRINTS.addLayers(scene,c);
  return scene;
 }
 

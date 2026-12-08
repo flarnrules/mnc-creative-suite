@@ -32,6 +32,7 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
       (r.subtype!=='Creature'||key(c.characterType)===key(r.subsubtype));
     if(c.family==='Item')return !r.subtype||key(c.roleSubtype||c.subtype)===key(r.subtype);
     if(c.family==='Mega')return true; // Require positional assembly at production time.
+    if(c.family==='Season')return !r.typeNumber||Number(c.seasonNumber||1)===Number(r.typeNumber);
     return true;
   }
   function titleMatches(c,r){
@@ -56,7 +57,7 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
   }
   const secretRow=n=>({number:n,title:'',family:'Item',subtype:'Meme',subsubtype:'',rarity:'Secret Rare',classification:'Secret'});
   function validateRoster(roster){
-    if(!Array.isArray(roster)||roster.length<102||roster.length>107||roster.some((r,i)=>!r||r.number!==i+1||typeof r.title!=='string'||r.title.length>300||typeof r.family!=='string'||!['Movie','Critic','Character','Mega Character','Item','Jupie Award','The Golden Jupie'].includes(r.family)||!Object.hasOwn(copies,r.rarity)||r.classification!==(i>=100?'Secret':'Regular')||(i>=100)!==(r.rarity==='Secret Rare')))throw Error('LX26 needs 100 regular slots and 2–7 Secret Rares, in collector-number order.');
+    if(!Array.isArray(roster)||roster.length<102||roster.length>107||roster.some((r,i)=>!r||r.number!==i+1||typeof r.title!=='string'||r.title.length>300||typeof r.family!=='string'||!['Movie','Critic','Character','Mega Character','Item','Jupie Award','The Golden Jupie','Season'].includes(r.family)||!Object.hasOwn(copies,r.rarity)||r.classification!==(i>=100?'Secret':'Regular')||(i>=100)!==(r.rarity==='Secret Rare')))throw Error('LX26 needs 100 regular slots and 2–7 Secret Rares, in collector-number order.');
   }
   function validatePlan(plan,roster){
     validateRoster(roster);
@@ -219,7 +220,11 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
     if(!roleMatches(c,r))out.push(c.family==='Movie'&&expectedEpisode(r)?'Wrong episode (expected EP '+expectedEpisode(r)+')':'Type differs');
     else if(p.setOrganizerProduction&&expectedEpisode(r)&&movieEpisode(c)!==expectedEpisode(r))out.push('Link episode '+expectedEpisode(r));
     if(p.setOrganizerProduction&&!metadataMatches(p,c,r))out.push('Number / rarity / set');
-    if(!hasArtwork(p,c))out.push('Artwork missing');
+    if(c.family==='Season'){
+      const summary=globalThis.MNC_SEASON_CARD?.data(c,p);
+      if(!summary?.full||!summary.rows.length||Number(r.typeNumber)===1&&summary.rows.length!==8)out.push('Import full season reviewer data');
+      if(!globalThis.MNC_FOIL_IMPRINTS?.backgroundReady(c,p))out.push('Imprint a holo background');
+    }else if(!hasArtwork(p,c))out.push('Artwork missing');
     return out;
   }
   function blockers(p){

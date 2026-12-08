@@ -17,3 +17,9 @@
 ## Verification
 - Compile modified JavaScript; test search ranking, typo tolerance, exact identifiers, empty results, keyboard and touch selection, and film record retention through artwork selection.
 - Test new-card defaults, older-card preservation, 0–12 credit lines, and real mobile layout/exports where available. Clearly distinguish automated checks from actual browser or print verification.
+
+## Release compatibility and non-destructive layers
+- Future local updates must be cumulative: identify complete compatible installed releases, update directly from the newest valid base, and do not require intermediate versions. Maintain explicit tested compatibility ranges. Provide an offline `--check` mode and checksum validation; a failed check must not change any prior release or project. Preserve old releases, launcher/storage integration, private data, art, and user designs. Test upgrades across the stated range, including reruns and skipped versions.
+- An imprint is a separately stored, reusable texture asset with an editable layer reference and visibility. It must never silently replace original art, fills, geometry or prior imprints. An attached imprint follows its target's alpha; free layers are independent. Make order and latest-imprint toggle discoverable in Layout Designer.
+- Season cards default to a Secret Rare scorecard with actual reviewer counts, units and recorded averages. Clearly label incomplete data. Guide the creator to a background imprint and validate it at print preflight.
+- Do not publish private episode scores, project data, production rosters or personal artwork. Keep private local modules outside the public GitHub tree; verify public releases and local cumulative installers separately.

@@ -9,7 +9,7 @@ globalThis.MNC_LAYOUT = (() => {
     typeRule:'Shared type rule', ruleTitle:'Power name', timing:'Power timing', rule:'Power text',
     quote:'Quote', copyRule:'Content divider', footerPanel:'Footer panel', footerBacking:'Footer background & border', footerRarity:'Rarity symbol', setBadge:'Set Badge', badgeRarity:'Badge rarity', badgeIcon:'Badge set symbol', badgeCode:'Badge abbreviation', badgeNumber:'Card number', footerLine:'Footer divider',
     artist:'Credits & source', footer:'Set Abbrev', setIcon:'Set Symbol', number:'Card number',
-    foilImprint:'Foil pattern imprint',
+    foilImprint:'Foil pattern imprint', seasonMeta:'Season information', seasonGrid:'Season film scorecard',
     movieFilm:'Film details',
     movieEpisode:'Episode information',
     movieAverage:'MNC average score',
@@ -33,7 +33,7 @@ globalThis.MNC_LAYOUT = (() => {
     episodeBadge:'Cassette badge', symbols:'Legacy symbols', stats:'Legacy stats'
   };
   const geometryKeys=['x','y','w','h'];
-  const legal=id=>Object.hasOwn(labels,id)||/^extra:[\w-]{1,96}$/.test(id);
+  const legal=id=>Object.hasOwn(labels,id)||/^(?:extra|imprint):[\w-]{1,96}$/.test(id);
   const full=()=>({x:0,y:0,w:CW,h:CH});
   const bounded=(key,value)=>clamp(value,key==='x'?-CW:key==='y'?-CH:4,key==='y'||key==='h'?CH*2:CW*2);
   const get=(card,id)=>MNC_FRONT.isSharedFooterLayer(card,id)?
@@ -170,9 +170,9 @@ globalThis.MNC_LAYOUT = (() => {
   function scene(ctx,card) {
     const layers=[];
     function add(id,base,paint,options={}) {
-      const {label=labels[id],adjustBox=false,empty=false,hit='inside',text=null,internal=false,foilText=!!text}=options;
+      const {label=labels[id],adjustBox=false,empty=false,hit='inside',text=null,internal=false,foilText=!!text,imprint=null}=options;
       const rect=options.rect??(id==='background'||internal?base:geometry(card,id,base));
-      layers.push({id,label,base,rect,paint,adjustBox,hidden:hidden(card,id),empty,hit,text,internal,foilText});
+      layers.push({id,label,base,rect,paint,adjustBox,hidden:hidden(card,id),empty,hit,text,internal,foilText,imprint});
     }
     function underBorder(items){
       const backing=items.find(l=>l.id==='footerBacking'),border=items.find(l=>l.id==='border');
@@ -186,26 +186,63 @@ globalThis.MNC_LAYOUT = (() => {
       return result;
     }
     function ordered() {
-      const order=card.layoutDesign?.order;
-      if(!order?.length)return underBorder(layers);
-      const byId=new Map(layers.filter(layer=>!layer.internal&&layer.id!=='background').map(layer=>[layer.id,layer]));
-      const sorted=order.map(id=>byId.get(id)).filter(Boolean);
-      const used=new Set(sorted);
-      sorted.push(...[...byId.values()].filter(layer=>!used.has(layer)));
-      let index=0;
-      return underBorder(layers.map(layer=>layer.internal||layer.id==='background'?layer:sorted[index++]));
+      const order=card.layoutDesign?.order||[];
+      // New attached imprints start directly above their target, not at the
+      // top of a card with an existing custom stack. Explicit ordering wins.
+      const attached=layers.filter(l=>l.imprint?.target&&!order.includes(l.id));
+      const detached=new Set(attached);
+      const rest=layers.filter(l=>!detached.has(l));
+      let result=rest.slice();
+      if(order.length){
+        const byId=new Map(rest.filter(layer=>!layer.internal&&layer.id!=='background').map(layer=>[layer.id,layer]));
+        const sorted=order.map(id=>byId.get(id)).filter(Boolean),used=new Set(sorted);
+        sorted.push(...[...byId.values()].filter(layer=>!used.has(layer)));
+        let index=0;result=rest.map(layer=>layer.internal||layer.id==='background'?layer:sorted[index++]);
+      }
+      result=underBorder(result);
+      for(const l of attached){
+        let i=result.findIndex(r=>r.id===l.imprint.target);
+        if(i<0){result.push(l);continue;}
+        while(result[i+1]?.imprint?.target===l.imprint.target&&!order.includes(result[i+1].id))i++;
+        result.splice(i+1,0,l);
+      }
+      return result;
     }
     async function render(onLayer,{captureText=true}={}) {
       const {width,height}=ctx.canvas;
       const target=onLayer?effects.canvas(width,height).getContext('2d'):ctx;
-      let styled,textTarget;
+      let styled,textTarget,imprintPaint,maskPaint;
       const clearLayer=paint=>{
         paint.setTransform(1,0,0,1,0,0);
         paint.clearRect(0,0,width,height);
         effects.copyTransform(paint,ctx);
       };
-      for(const layer of ordered()){
+      const stack=ordered();
+      const drawPlain=async(paint,layer)=>{
+        paint.save();try{if(!layer.adjustBox)transform(paint,layer.base,layer.rect);await layer.paint(paint,layer.rect);}finally{paint.restore();}
+      };
+      for(const layer of stack){
         if(layer.hidden||layer.empty)continue;
+        if(layer.imprint){
+          const spec=layer.imprint,img=await MNC_FOIL_IMPRINTS.image(spec);
+          if(!img||spec.opacity<=0)continue;
+          const bound=spec.target?layers.find(r=>r.id===spec.target):null;
+          if(spec.target&&(!bound||bound.hidden||bound.empty))continue;
+          imprintPaint??=effects.canvas(width,height).getContext('2d');
+          clearLayer(imprintPaint);imprintPaint.save();
+          const box=bound?full():layer.rect;
+          imprintPaint.drawImage(img,box.x,box.y,box.w,box.h);imprintPaint.restore();
+          if(bound&&bound.id!=='background'){
+            maskPaint??=effects.canvas(width,height).getContext('2d');
+            clearLayer(maskPaint);await drawPlain(maskPaint,bound);
+            imprintPaint.save();imprintPaint.setTransform(1,0,0,1,0,0);
+            imprintPaint.globalCompositeOperation='destination-in';imprintPaint.drawImage(maskPaint.canvas,0,0);imprintPaint.restore();
+          }
+          ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=spec.opacity;
+          ctx.globalCompositeOperation=spec.blend;ctx.drawImage(imprintPaint.canvas,0,0);ctx.restore();
+          if(onLayer)onLayer(layer.id,imprintPaint.canvas,null);
+          continue;
+        }
         if(onLayer)clearLayer(target);
         const draw=async (target,paint=layer.paint)=>{
           target.save();
@@ -239,7 +276,7 @@ globalThis.MNC_LAYOUT = (() => {
       return ordered().filter(layer=>!layer.internal).map(({id,label,base,rect,hidden,empty,hit,text})=>
         ({id,label,base,rect,hidden,empty,hit,text}));
     }
-    return {add,render,inspect};
+    return {add,render,inspect,layer:id=>layers.find(l=>l.id===id)};
   }
 
   function textBox(ctx,card,id,value,x,baseline,base) {
@@ -314,12 +351,14 @@ globalThis.MNC_LAYOUT = (() => {
   function starters(card) {
     if(card.family==='Critic'||card.family==='Member')return [['critic','Critic · Review column']];
     if(card.family==='Movie')return [['movie','Movie · Projection Booth']];
+    if(card.family==='Season')return [['season','Season · Holo scorecard']];
     if(card.family==='Character'||card.family==='Item')return [['game','Gameplay frame']];
     return [['standard','Standard frame']];
   }
 
   function applyStarter(card,id) {
     if(!starters(card).some(([key])=>key===id))return;
+    const prior=globalThis.MNC_FOIL_IMPRINTS?.list(card).length?JSON.parse(JSON.stringify(card.layoutDesign||null)):null;
     const layout=editable(card);
     const gameFrame=id==='game'||id==='critic'&&card.family==='Critic';
     card.template=gameFrame?'Game Frame':'Standard';
@@ -330,7 +369,8 @@ globalThis.MNC_LAYOUT = (() => {
     delete layout.background;
     delete layout.contentTop;
     delete layout.artFlow;
-    if(id==='critic'){
+    if(id==='season'){MNC_SEASON_CARD.init(card,card.seasonNumber||1,{style:true,rename:false});}
+    else if(id==='critic'){
       layout.background={mode:'gradient',gradient:effects.ramp('#f7efe0','#d0bda4',125)};
       layout.contentTop=696;
       const rects={
@@ -358,6 +398,7 @@ globalThis.MNC_LAYOUT = (() => {
       Object.assign(card,{artworkProfile:'standard',artHeight:52,artInset:6,artShape:'marquee',artBorder:'solid',nameplate:'solid'});
     }
     MNC_OUTER_BORDER.applyStartingBand(card);
+    if(prior)card.layoutDesign=MNC_FOIL_IMPRINTS.withImprints({...card,layoutDesign:prior},layout);
   }
 
   return {labels,normalize,editable,get,hidden,geometry,bounded,transform,full,background,linear,scene,

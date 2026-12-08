@@ -5,12 +5,12 @@
   const controls={fractal:$('fullFractalArt'),prism:$('fullFoilCard')};
   const notice={fractal:$('fractalBridgeStatus'),prism:$('foilBridgeStatus')};
   const useMask=$('foilUseFinishMask');
-  const imprintButton=$('imprintFoilPattern');
+  const imprintButton=$('imprintFoilPattern'), imprintTarget=$('foilImprintTarget');
   const foilSurfaces=new Set(['background','border','art','cutout','overlay','shade','copyRule','footerLine','footerPanel']);
   const http=location.protocol==='http:'||location.protocol==='https:';
   let fractalReady=false,foilReady=false,fractalRequest=0,foilRequest=0;
   let pendingPattern=null,savePending=false,loadedFoilId='',fractalCardId='',foilWebgl=false;
-  let imprintRequest=0,imprintPending=null;
+  let imprintRequest=0,imprintPending=null,loadedTargets=[],requestedTarget=null,targetByCard=new Map();
   const selected=()=>cardById(currentId);
 
   function post(frame,type,data={}) {
@@ -82,19 +82,22 @@
   }
 
   function syncFoilActions() {
-    const card=loadedCard(), hasImprint=!!card?.foilImprintAssetId;
+    const card=loadedCard(),records=MNC_FOIL_IMPRINTS.list(card),latest=records.at(-1),on=latest&&!MNC_FOIL_IMPRINTS.hidden(card,latest.id);
     $('savePrismRecipe').disabled=!card||savePending;
-    imprintButton.disabled=!card||!foilWebgl||!!imprintPending;
-    imprintButton.textContent=hasImprint?'Replace imprint':'Imprint pattern';
-    $('viewFoilImprint').hidden=$('removeFoilImprint').hidden=!hasImprint;
+    imprintButton.disabled=!card||!foilWebgl||!!imprintPending||records.length>=MNC_FOIL_IMPRINTS.LIMIT;
+    imprintTarget.disabled=!card||!!imprintPending;
+    imprintButton.textContent='Add holo imprint'+(records.length?' ('+records.length+' saved)':'');
+    $('viewFoilImprint').hidden=$('removeFoilImprint').hidden=!latest;
     $('removeFoilImprint').disabled=!!imprintPending;
+    $('removeFoilImprint').textContent='Latest holo: '+(on?'On':'Off');
+    $('removeFoilImprint').setAttribute('aria-pressed',String(!!on));
   }
 
   async function sendCard() {
     if(!foilReady)return;
     const c=cardById(controls.prism.value);
     if(!c)return;
-    const snapshot=deep(c),revision=++foilRequest;
+    const snapshot=deep(c),revision=++foilRequest;let targetLayers=[];
     loadedFoilId='';syncFoilActions();
     readyMessage('prism','Loading '+snapshot.title+'…');
     try{
@@ -107,11 +110,18 @@
         if(lettering)cover(text,lettering,true);
       };
       const [front,back,alpha]=await Promise.all([
-        cardCanvas(snapshot,{onLayer,includeImprint:false}),backCanvas(),custom?MNC_MIRROR_MASK.render(snapshot):null
+        cardCanvas(snapshot,{onLayer,onLayout:ls=>{targetLayers=MNC_FOIL_IMPRINTS.targets(ls);},includeImprint:false}),backCanvas(),custom?MNC_MIRROR_MASK.render(snapshot):null
       ]);
       if(revision!==foilRequest)return;
-      const defaultRegion=custom?1:snapshot.foilRecipe?.mask==='reverse'?2:snapshot.foilRecipe?.mask==='whole'?0:1;
-      const recipe=custom&&snapshot.prismRecipe?{...snapshot.prismRecipe,region:1}:snapshot.prismRecipe;
+      loadedTargets=targetLayers;
+      const desired=requestedTarget?.cardId===snapshot.id?requestedTarget.target:targetByCard.get(snapshot.id)||(snapshot.family==='Season'?'background':'coverage');
+      dropDownOptions(imprintTarget,[['coverage','Lab coverage (as previewed)'],['free','New free layer'],...loadedTargets.map(l=>[l.id,l.label+(l.hidden?' (hidden)':'')])],
+        ['coverage','free',...loadedTargets.map(l=>l.id)].includes(desired)?desired:'coverage');
+      if(requestedTarget?.cardId===snapshot.id)requestedTarget=null;
+      targetByCard.set(snapshot.id,imprintTarget.value);
+      const defaultRegion=custom?1:imprintTarget.value==='background'?4:snapshot.foilRecipe?.mask==='reverse'?2:snapshot.foilRecipe?.mask==='whole'?0:1;
+      const initial=snapshot.family==='Season'?{version:'prism-foil-lab-0.11',pattern:8,region:4,foil:.82,gold:0,contrast:1.1}:undefined;
+      const recipe=custom&&snapshot.prismRecipe?{...snapshot.prismRecipe,region:1}:snapshot.prismRecipe||initial;
       const mask=alpha?MNC_MIRROR_MASK.coverage(alpha,{foil:true}).toDataURL('image/png'):foilMask(snapshot,ink);
       post(fullFoil,'mnc:foil-card',{id:snapshot.id,title:snapshot.title,revision,recipe,
         defaultRegion,front:front.toDataURL('image/png'),back:back.toDataURL('image/png'),mask,
@@ -129,6 +139,8 @@
     syncFoilActions();
   }
   controls.prism.onchange=pickMask;
+  imprintTarget.onchange=()=>{const card=loadedCard();if(card)targetByCard.set(card.id,imprintTarget.value);};
+  window.MNC_openFoilForLayer=(card,target='coverage')=>{if(!card||!cardById(card.id))return;requestedTarget={cardId:card.id,target};currentId=card.id;tab('prism');};
   useMask.onchange=sendCard;
   $('artToFractal').onclick=()=>{
     const c=selected();
@@ -147,21 +159,23 @@
     const card=loadedCard();
     if(!card||!foilWebgl||imprintPending)return;
     const request=++imprintRequest, revision=foilRequest;
-    imprintPending={card,request,revision};
+    const selectedTarget=imprintTarget.value||'coverage',target=['coverage','free'].includes(selectedTarget)?'':selectedTarget;
+    if(target&&!loadedTargets.some(l=>l.id===target)){readyMessage('prism','Load the card again before attaching to a layer.');return;}
+    imprintPending={card,project:state,request,revision,target,capture:selectedTarget==='coverage'?'coverage':'texture',targetLabel:loadedTargets.find(l=>l.id===target)?.label||'Free layer'};
     syncFoilActions();
     readyMessage('prism','Capturing the pattern straight-on…');
-    post(fullFoil,'mnc:foil-imprint',{cardId:card.id,request,revision});
+    post(fullFoil,'mnc:foil-imprint',{cardId:card.id,request,revision,raw:imprintPending.capture==='texture',baseColor:imprintPending.target==='background'&&MNC_FRONT.hex(card.mainColor)?card.mainColor:'#303747'});
   };
   $('viewFoilImprint').onclick=()=>{
     const card=loadedCard();
-    if(card){currentId=card.id;tab('viewer');}
+    if(card){currentId=card.id;tab('layoutDesigner');window.MNC_openImprintLayer?.(MNC_FOIL_IMPRINTS.latest(card)?.id);}
   };
   $('removeFoilImprint').onclick=()=>{
     const card=loadedCard();
     if(!card||imprintPending)return;
-    delete card.foilImprintAssetId;
-    persist();syncFoilActions();
-    readyMessage('prism','Imprint removed from '+card.title+'.');
+    const r=MNC_FOIL_IMPRINTS.latest(card);if(!r)return;
+    const show=MNC_FOIL_IMPRINTS.toggle(card,r.id);persist();syncFoilActions();
+    readyMessage('prism',r.name+(show?' visible.':' hidden; click Latest holo to restore it.'));
   };
 
   async function saveImprint(payload) {
@@ -174,6 +188,7 @@
     job.saving=true;
     const {card}=job;
     try{
+      if(state!==job.project||cardById(card.id)!==card)throw Error('The project changed; no imprint was attached.');
       if(typeof payload.image!=='string'||payload.image.length>5000000||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(payload.image)){
         throw Error('Foil Lab did not return a card-sized PNG.');
       }
@@ -187,15 +202,12 @@
           originalFilename:name,dataURI:payload.image,w:CW,h:CH};
         state.assets.push(asset);
       }
-      if(cardById(card.id)!==card||!asset?.id)throw Error('The card changed before the imprint could be attached.');
-      if(card.layoutDesign?.layers)delete card.layoutDesign.layers.foilImprint;
-      if(Array.isArray(card.layoutDesign?.order)){
-        card.layoutDesign.order=card.layoutDesign.order.filter(id=>id!=='foilImprint');
-      }
-      card.foilImprintAssetId=asset.id;
+      if(state!==job.project||cardById(card.id)!==card||!asset?.id)throw Error('The card changed before the imprint could be attached.');
+      if(job.capture==='texture'&&payload.capture!=='texture')throw Error('Foil Lab is out of date. Reload the suite before attaching a layer.');
+      const record=MNC_FOIL_IMPRINTS.add(card,asset.id,{target:job.target,capture:job.capture,name:'Holo '+(MNC_FOIL_IMPRINTS.list(card).length+1)});
       if(payload.recipe)card.prismRecipe=payload.recipe;
       persist();
-      readyMessage('prism','Imprint added to '+card.title+' for card previews and exports.');
+      readyMessage('prism',record.name+' added '+(job.target?'to '+job.targetLabel:'as a separate layer')+'. Existing artwork and earlier imprints are unchanged. Open View layers to edit the stack.');
     }catch(error){readyMessage('prism',error.message);}
     finally{imprintPending=null;syncFoilActions();}
   }
@@ -214,7 +226,7 @@
     }else{
       dropDownOptions(controls.prism,state.cards.map(c=>[c.id,c.title]),currentId);
       pickMask();
-      if(!fullFoil.hasAttribute('src'))fullFoil.src='labs/foil-lab.html?mnc=1&v=0.9.22';
+      if(!fullFoil.hasAttribute('src'))fullFoil.src='labs/foil-lab.html?mnc=1&v=0.10.12';
       else if(foilReady){post(fullFoil,'mnc:foil-pause',{active:true});sendCard();}
     }
   }

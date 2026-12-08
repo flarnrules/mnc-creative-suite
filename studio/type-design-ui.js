@@ -16,13 +16,15 @@
     if(actual)return clone(actual);
     const family=info?.family||'Character',fields=game.roles[family]?game.newFields(family):{};
     const card={...fields,id:'TYPE-PREVIEW-'+id,title:(info?.name||'Type')+' preview',family,
-      template:family==='Movie'?'Standard':fields.template||'Game Frame',characterCategory:info?.category||(family==='Character'?(id==='creature'?'Creature':'Hero'):''),
+      template:['Movie','Season'].includes(family)?'Standard':fields.template||'Game Frame',characterCategory:info?.category||(family==='Character'?(id==='creature'?'Creature':'Hero'):''),
       characterType:info?.type||'',roleSubtype:info?.subtype||'',artworkProfile:fields.artworkProfile||'standard',
       sourceAssetId:matches[0]?.sourceAssetId||state.assets.find(asset=>asset.id===game.ashArt.id)?.id||state.assets[0]?.id||'',
       set:game.release,collectionCode:'LX26',collectorNumber:'',typeSymbolMode:'standard',collectionSymbolMode:'standard',
       ruleTitle:'Preview power',ruleText:'Card-specific powers appear here.',quote:'Your quote appears here.'};
     if(id==='villain')card.characterSubtype=game.villainSubtypeOptions(state)[0];
     applyStartingDesign(card,id);
+    if(family==='Season')MNC_SEASON_CARD.init(card,1,{style:!card.mainColor});
+    if(family==='Movie'&&!MNC_MOVIE_DATA.active(card))MNC_MOVIE_DATA.applyPreset(card,'scorecard',state);
     return card;
   }
   window.MNC_typePreviewCard=previewCard;

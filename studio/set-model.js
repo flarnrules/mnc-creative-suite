@@ -3,6 +3,7 @@
 globalThis.MNC_SET_PLAN = (() => {
   const definitions = [
     {id:'movie',name:'Films',family:'Movie',target:9,glyph:'🎞',choices:['🎞','🎥','🎬']},
+    {id:'season',name:'Seasons',family:'Season',target:0,glyph:'✶',choices:['✶','🗓','🎞','✦']},
     {id:'critic',name:'Critics',family:'Critic',target:9,glyph:'🎤',choices:['🎤','📰','🗣','💬']},
     {id:'hero',name:'Heroes',family:'Character',category:'Hero',target:11,glyph:'⚔',choices:['⚔','🛡']},
     {id:'villain',name:'Villains',family:'Character',category:'Villain',target:11,glyph:'🦹',choices:['🦹','☠','😈','👹','🎯'],builtin:'villain'},
@@ -90,7 +91,7 @@ globalThis.MNC_SET_PLAN = (() => {
   }
 
   function totals(plan) {
-    const summary={planned:0,Character:0,Critic:0,Movie:0,Item:0,Creature:0,Mega:0,'Jupie Award':0};
+    const summary={planned:0,Character:0,Critic:0,Movie:0,Season:0,Item:0,Creature:0,Mega:0,'Jupie Award':0};
     for(const group of plan.groups){
       const info=definition(group.id);
       summary.planned+=group.target;

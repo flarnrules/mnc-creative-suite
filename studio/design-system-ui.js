@@ -90,7 +90,7 @@
     if(reused){slot.cardId=reused.id;return reused;}
     const gameFields=game.roles[info.family]?game.newFields(info.family):{};
     card={...gameFields,id:uniqueId('MNC-LX',state.cards),title:slot.name.trim(),family:info.family,
-      template:info.family==='Movie'?'Standard':gameFields.template||'Game Frame',set:game.release,collectionCode:'LX26',
+      template:['Movie','Season'].includes(info.family)?'Standard':gameFields.template||'Game Frame',set:game.release,collectionCode:'LX26',
       collectorNumber:'',classification:'Regular',edition:plan().edition,artworkProfile:gameFields.artworkProfile||'standard',
       artist:'',sourceAssetId:'',rarity:'Unassigned',catalogStatus:'Draft',releaseReady:false,
       typeSymbolMode:'standard',collectionSymbolMode:'standard',setGlyph:'🍸',
@@ -100,6 +100,7 @@
     if(art)card.sourceAssetId=art.id;
     state.cards.push(card);slot.cardId=card.id;
     applyStartingDesign(card,group.id);
+    if(card.family==='Season')MNC_SEASON_CARD.init(card,1,{rename:false});
     return card;
   }
 
@@ -293,7 +294,8 @@
     if(profile.family==='Movie'){
       tile.append(element('p','Movie Scorecard · Choose film, then artwork','muted tiny'));
       if(options.length>1){const advanced=element('details',undefined,'inspector-subsection');advanced.append(element('summary','Other saved layouts'),designRow);tile.append(advanced);}
-    }else tile.append(designRow);
+    }else if(profile.family==='Season'){tile.append(element('p','Season Scorecard · Holographic background','muted tiny'));if(options.length>1)tile.append(designRow);}
+    else tile.append(designRow);
     if(profile.id==='villain')tile.append(subtypeRow);
     tile.append(actions);
     paintChoice().catch(console.error);
@@ -309,7 +311,7 @@
     const profiles=planModel.definitions;
     const groups=[
       ['Characters',[...profiles.filter(profile=>profile.family==='Character'),playableProfile('creature'),...profiles.filter(profile=>profile.family==='Mega')]],
-      ['Critics & films',profiles.filter(profile=>['Critic','Movie'].includes(profile.family))],
+      ['Critics & films',profiles.filter(profile=>['Critic','Movie','Season'].includes(profile.family))],
       ['Items',[...itemGroups,...profiles.filter(profile=>profile.family==='Jupie Award')]]
     ];
     $('designChoices').replaceChildren(...groups.map(([name,entries])=>{

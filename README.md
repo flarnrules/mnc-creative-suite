@@ -1,7 +1,15 @@
 # MNC Creative Suite for GitHub Pages
 
-The v0.10.11 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
+The v0.10.12 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Season cards can be created without artwork. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
 
+
+## v0.10.12 — Season Scorecard and holo layers
+
+- Choose **Current Designs → Seasons → New card**, or create a Season from a Set Organizer slot. Import your private episode database to populate the film table, actual rating units, review counts, date range and source averages out of five. Public-only data is explicitly marked partial.
+- **Season Data → Create holo background** leads into Foil Lab with Background selected. The production check requires a complete season summary and an enabled background imprint.
+- In **Foil Lab → Imprint to**, choose **Lab coverage**, **New free layer**, or a named element. **Add holo imprint** captures a separate reusable texture; no existing artwork or text is replaced. An attached imprint follows the target's mask, and a free layer has independent geometry.
+- **View layers** opens Layout Designer. Toggle any imprint, change its target, opacity and blend, reuse saved holo textures, or move it forward/backward with the layer-list arrows. **Latest holo** toggles the most recently captured imprint. Older single imprints stay intact.
+- Project Manager can list and export saved snapshots even when restoring the active project fails; independent JSON copies remain available if the database cannot be written. The separate private local updater accepts compatible releases from 0.10.04 onward and builds a new versioned release. It does not require installing intervening releases. The online edition contains no private scores, production plan or personal artwork.
 
 ## v0.10.11 — compact Movie Scorecard and private reviews
 

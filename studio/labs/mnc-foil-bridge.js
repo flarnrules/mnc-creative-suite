@@ -71,8 +71,25 @@ if (mncEmbedded) {
       const {request,cardId,revision}=payload;
       try{
         if(cardId!==mncCard?.id||revision!==mncCard.revision)throw Error('Load the selected card again before imprinting.');
-        const image=imprintPattern(mncCard.width,mncCard.height);
-        mncReport('mnc:foil-imprinted',{request,cardId,revision,image,recipe:{version:'prism-foil-lab-0.11',...state}});
+        const record=mncCard,recipe={version:'prism-foil-lab-0.11',...state};
+        let image;
+        if(payload.raw){
+          const cv=document.createElement('canvas');cv.width=record.width;cv.height=record.height;
+          const paint=cv.getContext('2d');paint.fillStyle=/^#[0-9a-f]{6}$/i.test(payload.baseColor||'')?payload.baseColor:'#303747';
+          paint.fillRect(0,0,cv.width,cv.height);
+          const neutral=await texture(cv.toDataURL('image/png'));
+          if(mncCard!==record||!ready){gl.deleteTexture(neutral);throw Error('The card changed during capture.');}
+          const key=textureKey(),front=textures.fronts[key],previous=state;
+          try{
+            textures.fronts[key]=neutral;
+            state={...previous,region:0,protect:false};
+            image=imprintPattern(record.width,record.height);
+          }finally{
+            textures.fronts[key]=front;state=previous;
+            gl.deleteTexture(neutral);draw();
+          }
+        }else image=imprintPattern(record.width,record.height);
+        mncReport('mnc:foil-imprinted',{request,cardId,revision,image,capture:payload.raw?'texture':'coverage',recipe});
       }catch(error){
         mncReport('mnc:foil-imprint-error',{request,cardId,revision,message:error.message});
       }

@@ -351,11 +351,12 @@ globalThis.MNC_FRONT = (() => {
       ];
     }
     const subtype=card.family==='Movie'?(globalThis.MNC_MOVIE_DATA?.values(card)?.season?'SEASON '+MNC_MOVIE_DATA.values(card).season:''):
+      card.family==='Season'?'S'+String(card.seasonNumber||1).padStart(2,'0'):
       card.family==='Mega'?(card.roleSubtype?.trim()||globalThis.MNC_ASSEMBLY?.partLabel(card)||''):
       card.family==='Jupie Award'?[card.roleSubtype||card.subtype,card.jupieSeason?'S'+String(card.jupieSeason).replace(/^S/i,''):''].filter(Boolean).join(' · '):
       card.roleSubtype||(!/^episode\b/i.test(card.subtype||'')?card.subtype:'');
-    return subtype?[{id:'family',value:String(card.family||'Card').toUpperCase(),base:card.family==='Movie'?{...main,size:36}:top},
-      {id:'typeLabel',value:subtype,base:card.family==='Movie'?sub:{...main,size:34}}]:
+    return subtype?[{id:'family',value:String(card.family||'Card').toUpperCase(),base:['Movie','Season'].includes(card.family)?{...main,size:36}:top},
+      {id:'typeLabel',value:subtype,base:['Movie','Season'].includes(card.family)?sub:{...main,size:34}}]:
       [{id:'family',value:String(card.family||'Card').toUpperCase(),base:main}];
   }
   function centeredHeaderGeometry(ctx,card,options){

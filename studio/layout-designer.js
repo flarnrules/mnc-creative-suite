@@ -12,6 +12,7 @@
   const defaultHint='Drag to move. Double-click text to edit.';
   let activeId='',selected='art',layers=[],listSignature='',drag=null,requested=0,queued=false;
   let mode='properties',lockRatio=true,lockArtRatio=false,lockMovieGridRatio=false;
+  let seasonOverview=false;
   let typeDraft=null;
   let assemblyView=false, assemblyGroupId='', assemblyRow=null;
   const editingSharedFooter=()=>typeDraft?.kind==='footer';
@@ -119,7 +120,7 @@
   }
 
   function select(id,{scroll=false,view='properties'}={}){
-    movieOverview=false;
+    movieOverview=false;seasonOverview=false;
     if(selected!==id||mode!==view)maskEditor.cancel();
     selected=id;
     mode=view;
@@ -131,7 +132,8 @@
     const layer=currentLayer(),shared=layer&&front.isSharedFooterLayer(current(),layer.id);
     const join=layer?.id==='border'?MNC_OUTER_BORDER.joinPlacement(current()):null;
     const edges=join?Object.keys(join.edges).filter(edge=>join.edges[edge]):[];
-    selection.hidden=maskEditor.active()||!layer||layer.id==='background'||layer.hidden||layer.empty||!layer.rect.w||!layer.rect.h||!!join&&!edges.length;
+    const imprint=MNC_FOIL_IMPRINTS.get(current(),layer?.id);
+    selection.hidden=!!imprint?.target||maskEditor.active()||!layer||layer.id==='background'||layer.hidden||layer.empty||!layer.rect.w||!layer.rect.h||!!join&&!edges.length;
     if(!selection.hidden){
       selection.dataset.layer=layer.id;
       selection.dataset.shared=String(!!shared);
@@ -159,6 +161,9 @@
     const measure=inspector.querySelector('[data-art-height]');
     if(measure&&layer?.id==='art')measure.textContent=Math.round(layer.rect.h)+' px';
     $('ldPlatesQuick').disabled=!layers.some(item=>item.id==='plate');
+    const latest=MNC_FOIL_IMPRINTS.latest(current()),quick=$('ldLatestFoil');
+    quick.hidden=!!typeDraft||editingSharedFooter()||!latest;
+    if(latest){const on=!MNC_FOIL_IMPRINTS.hidden(current(),latest.id);quick.textContent='✦ Latest holo: '+(on?'On':'Off');quick.setAttribute('aria-pressed',String(on));}
     if(compactWorkspace?.matches)syncFooterShortcuts(layer);
   }
 
@@ -185,11 +190,18 @@
       const item=node('li');
       item.dataset.layer=layer.id;
       item.classList.toggle('ld-layer-dim',layer.hidden||layer.empty);
+      const imprint=MNC_FOIL_IMPRINTS.get(card,layer.id);item.classList.toggle('ld-imprint-row',!!imprint);
       const open=node('button',layer.label||'Layer');
       open.type='button';
       open.title=layer.label||'Layer';
       open.onclick=()=>editLayer(layer.id);
       item.append(open);
+      if(imprint&&!typeDraft){
+        for(const [symbol,delta,desc] of [['↑',1,'Move imprint forward'],['↓',-1,'Move imprint backward']]){
+          const move=node('button',symbol,'ld-layer-move');move.type='button';move.title=desc;move.setAttribute('aria-label',desc+' — '+imprint.name);
+          const i=layers.indexOf(layer);move.disabled=i+delta<=0||i+delta>=layers.length;move.onclick=()=>{select(layer.id);moveLayer(delta);};item.append(move);
+        }
+      }
       if(!editingSharedFooter()&&layer.id!=='background'&&!front.isSharedFooterLayer(card,layer.id)){
         const toggle=node('button',layer.hidden?'○':'●','ld-eye');
         toggle.type='button';
@@ -334,7 +346,7 @@
   }
 
   function setGeometry(card,layer,patch){
-    if(layer.id==='border'&&MNC_OUTER_BORDER.joinPlacement(card))return;
+    if(layer.id==='border'&&MNC_OUTER_BORDER.joinPlacement(card)||MNC_FOIL_IMPRINTS.get(card,layer.id)?.target)return;
     const before=layer.id==='art'?model.geometry(card,'art',layer.base):null;
     const edit=model.layerEdit(card,layer.id);
     for(const [axis,v] of Object.entries(patch)){
@@ -366,10 +378,10 @@
     const foot=node('div',null,'ld-geometry-foot');
     const lock=node('label','Lock resize ratio','toggle'), check=node('input');
     check.type='checkbox';
-    check.checked=layer.id==='art'?lockArtRatio:layer.id==='movieMembers'?lockMovieGridRatio:lockRatio;
+    check.checked=layer.id==='art'?lockArtRatio:['movieMembers','seasonGrid'].includes(layer.id)?lockMovieGridRatio:lockRatio;
     check.onchange=()=>{
       if(layer.id==='art')lockArtRatio=check.checked;
-      else if(layer.id==='movieMembers')lockMovieGridRatio=check.checked;
+      else if(['movieMembers','seasonGrid'].includes(layer.id))lockMovieGridRatio=check.checked;
       else lockRatio=check.checked;
     };
     lock.prepend(check);
@@ -1250,11 +1262,37 @@
     geometryFields(layer);
     action(fields('Movie Data'),'All movie data blocks',()=>{movieOverview=true;renderInspector();});
   }
+  function imprintFields(layer,card,record){
+    const host=fields('Holo imprint');
+    host.append(node('p','Independent texture layer. Hiding or removing it does not change the original element or artwork.','ld-muted'));
+    input(host,'Name',record.name,(c,v)=>MNC_FOIL_IMPRINTS.set(c,record.id,{name:v}),{refresh:true});
+    input(host,'Visible',!MNC_FOIL_IMPRINTS.hidden(card,record.id),(c,v)=>MNC_FOIL_IMPRINTS.toggle(c,record.id,v),{type:'checkbox',refresh:true});
+    const choices=[['','Free layer (no target)'],...MNC_FOIL_IMPRINTS.targets(layers).map(l=>[l.id,l.label+(l.hidden?' (hidden)':'')])];
+    if(record.target&&!choices.some(([id])=>id===record.target))choices.push([record.target,'Missing target · '+record.target]);
+    input(host,'Clip to layer',record.target,(c,v)=>MNC_FOIL_IMPRINTS.set(c,record.id,{target:v}),{choices,refresh:true});
+    if(record.capture==='coverage')host.append(node('p','Captured Lab coverage is already masked. For a new unmasked texture, add another imprint with an explicit target.','ld-muted'));
+    input(host,'Opacity (%)',Math.round(record.opacity*100),(c,v)=>MNC_FOIL_IMPRINTS.set(c,record.id,{opacity:(v===''?100:v)/100}),{type:'range',min:0,max:100,step:1,live:true});
+    input(host,'Blend',record.blend,(c,v)=>MNC_FOIL_IMPRINTS.set(c,record.id,{blend:v}),{choices:MNC_FOIL_IMPRINTS.blendModes,refresh:true});
+    const bar=node('div',null,'buttonbar');host.append(bar);
+    action(bar,'↑ Move forward',()=>moveLayer(1));action(bar,'↓ Move backward',()=>moveLayer(-1));
+    if(!typeDraft){
+      action(host,'Create another holo in Foil Lab',()=>window.MNC_openFoilForLayer?.(card,record.target||'free'));
+      action(host,'Remove layer (keep texture)…',()=>{if(confirm('Remove only this imprint layer? The captured image remains in Artwork.'))change(c=>MNC_FOIL_IMPRINTS.remove(c,record.id),{sync:true});});
+    }
+    if(record.target)host.append(node('p','This imprint follows the target’s actual shape. Move the target itself, or detach to position and resize the image independently.','ld-muted'));
+    else geometryFields(layer);
+  }
+
   function renderInspector(){
     const layer=currentLayer(),card=current();
     inspector.replaceChildren();
     $('ldLayerTitle').textContent=layer?.label||'Properties';
     inspector.scrollTop=0;
+    if(seasonOverview&&card?.family==='Season'&&!editingSharedFooter()){
+      $('ldLayerTitle').textContent='Season Data';for(const id of ['ldFillTab','ldMaskTab','ldEffectsTab'])$(id).hidden=true;
+      $('ldPropertiesTab').hidden=false;$('ldPropertiesTab').setAttribute('aria-pressed','true');
+      MNC_SEASON_CARD.renderPanel(inspector,card,{mutate:fn=>change(fn,{sync:true}),refresh:()=>repaint(true),preview:!!typeDraft,openLayout:()=>editLayer('seasonGrid',{scroll:true}),openFoil:typeDraft?null:()=>window.MNC_openFoilForLayer?.(card,'background')});return;
+    }
     if(movieOverview&&card?.family==='Movie'&&!editingSharedFooter()){
       $('ldLayerTitle').textContent='Movie Data';
       for(const id of ['ldFillTab','ldMaskTab','ldEffectsTab'])$(id).hidden=true;
@@ -1262,6 +1300,20 @@
       MNC_MOVIE_DATA.renderPanel(inspector,card,{mutate:fn=>change(fn,{sync:true}),refresh:()=>repaint(true),preview:!!typeDraft,openLayer:id=>editLayer(id,{scroll:true})});return;
     }
     if(!layer||!card)return;
+    const imprint=MNC_FOIL_IMPRINTS.get(card,layer.id);
+    if(imprint){for(const id of ['ldFillTab','ldMaskTab','ldEffectsTab'])$(id).hidden=true;$('ldPropertiesTab').hidden=false;$('ldPropertiesTab').setAttribute('aria-pressed','true');imprintFields(layer,card,imprint);return;}
+    if(!typeDraft&&!editingSharedFooter()&&!layer.empty){
+      const holo=fields('Holo imprint');action(holo,'Imprint on '+layer.label,()=>window.MNC_openFoilForLayer?.(card,layer.id));
+      const candidates=state.assets.filter(a=>/foil imprint|holo|foil texture/i.test([a.kind,a.title,a.originalFilename].filter(Boolean).join(' '))&&assetURI(a));
+      if(candidates.length){
+        const reuse=node('select');reuse.setAttribute('aria-label','Saved holo texture');
+        reuse.append(new Option('Choose a saved holo texture…',''));
+        for(const a of candidates)reuse.append(new Option(a.title||a.id,a.id));
+        holo.append(reuse);
+        const add=action(holo,'Add saved holo texture',()=>{if(!reuse.value)return;change(c=>{const r=MNC_FOIL_IMPRINTS.add(c,reuse.value,{name:'Holo '+(MNC_FOIL_IMPRINTS.list(c).length+1),target:layer.id,capture:'texture'});selected=r.id;},{sync:true});});
+        add.disabled=true;reuse.onchange=()=>{add.disabled=!reuse.value;};
+      }
+    }
     if(!typeDraft){const host=node('div');inspector.append(host);window.MNC_ASSEMBLY_UI?.editLinks(host,card,layer,()=>{repaint(true);});}
     if(editingSharedFooter()){sharedFooterFields(layer,card);return;}
     if(front.isSharedFooterLayer(card,layer.id)){
@@ -1304,6 +1356,11 @@
     if(mode==='fill'){fillInspector.render(layer,card);return;}
     if(mode==='effects'){effectFields(layer,card);return;}
     if(MNC_MOVIE_DATA.definitions.some(d=>d.id===layer.id)){movieFields(layer,card);return;}
+    if(['seasonGrid','seasonMeta'].includes(layer.id)){
+      const host=fields('Season scorecard');action(host,'Season Data',()=>{seasonOverview=true;renderInspector();});
+      if(layer.id==='seasonGrid'){input(host,'Panel opacity (%)',Math.round((card.seasonPanelOpacity??.88)*100),(c,v)=>{c.seasonPanelOpacity=(v===''?88:v)/100;},{type:'range',min:40,max:100,step:1,live:true});input(host,'Panel color',card.seasonPanelColor||'#141a28',(c,v)=>{c.seasonPanelColor=v;},{type:'color',live:true});}
+      geometryFields(layer);return;
+    }
     if(mode==='mask'){
       if(border)borderMaskFields(card);
       else maskEditor.render(fields('Artwork cutout'));
@@ -1415,7 +1472,7 @@
       event.pointerType==='touch'?Math.hypot(clientX,clientY)<5:Math.hypot(dx,dy)<3;
     if(!drag.changed&&nearStart)return;
     const {layer,handle,card}=drag;
-    const ratio=layer.id==='art'?lockArtRatio:layer.id==='movieMembers'?lockMovieGridRatio:lockRatio;
+    const ratio=layer.id==='art'?lockArtRatio:['movieMembers','seasonGrid'].includes(layer.id)?lockMovieGridRatio:lockRatio;
     const delta=handle?resize(layer,handle,dx,dy,ratio!==!!event.shiftKey):
       {x:layer.rect.x+dx,y:layer.rect.y+dy};
     drag.changed=true;
@@ -1519,7 +1576,8 @@
     $('layoutDesigner').dataset.editingFooter=String(shared);
     $('ldSetup').hidden=setup.hidden=shared;
     $('ldMovieDataQuick').hidden=card?.family!=='Movie'||shared;
-    if(!same||shared)movieOverview=false;
+    $('ldSeasonDataQuick').hidden=card?.family!=='Season'||shared;
+    if(!same||shared){movieOverview=false;seasonOverview=false;}
     const character=editingCharacterFooter();
     $('ldTitle').textContent=character?'Edit Character footer':shared?'Edit shared footer':reusable?'Edit reusable design':typeDraft?'Edit type default':'Layout Designer';
     $('ldEditScope').textContent=character?'Editing a draft · save updates linked Character cards.':shared?'Editing a draft · save updates linked cards.':reusable?typeDraft.name+' · Choose where to use it when you save.':
@@ -1540,7 +1598,7 @@
     if(!same){
       maskEditor.cancel();
       showPane('canvas');
-      selected='art';
+      selected=card?.family==='Season'?'seasonGrid':'art';
       mode='properties';
       layers=[];
       canvas.getContext('2d').clearRect(0,0,CW,CH);
@@ -1685,6 +1743,10 @@
   window.MNC_openMovieData=()=>{if(current()?.family!=='Movie'||editingSharedFooter())return;movieOverview=true;mode='properties';showPane('edit');renderInspector();};
   window.MNC_openMovieLayer=id=>{if(current()?.family!=='Movie'||editingSharedFooter()||!['movieMembers','art'].includes(id))return;if(id==='movieMembers'){showPane('canvas');select(id,{scroll:true});revealZoomedLayer();}else editLayer(id,{scroll:true});repaint(true);};
   $('ldMovieDataQuick').onclick=window.MNC_openMovieData;
+  $('ldSeasonDataQuick').onclick=()=>{if(current()?.family!=='Season')return;movieOverview=false;seasonOverview=true;mode='properties';showPane('edit');renderInspector();};
+  window.MNC_openSeasonGrid=()=>{if(current()?.family!=='Season')return;showPane('canvas');select('seasonGrid',{scroll:true});repaint(true);};
+  window.MNC_openImprintLayer=id=>{if(!id||!MNC_FOIL_IMPRINTS.get(current(),id))return;editLayer(id,{scroll:true});repaint(true);};
+  $('ldLatestFoil').onclick=()=>{const card=current(),r=MNC_FOIL_IMPRINTS.latest(card);if(r&&!typeDraft)change(c=>MNC_FOIL_IMPRINTS.toggle(c,r.id),{sync:true});};
   $('ldFooterQuick').onclick=()=>{
     const id=footerParts.includes(selected)?selected:layers.some(layer=>layer.id==='setBadge')?'setBadge':footerParts.find(key=>layers.some(layer=>layer.id===key));
     if(id)editLayer(id,{scroll:true});

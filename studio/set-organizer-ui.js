@@ -229,7 +229,7 @@
     }
     const def=r?MNC_SET_PLAN.definition(M.group(r)):null;
     const profile=r?{...def,family,category:r.family==='Character'?r.subtype:undefined,type:r.subtype==='Creature'?r.subsubtype:undefined,
-      subtype:r.family==='The Golden Jupie'?'Award':family==='Item'?r.subtype:family==='Mega'?r.subsubtype:def?.subtype}:undefined;
+      subtype:r.family==='The Golden Jupie'?'Award':family==='Item'?r.subtype:family==='Mega'?r.subsubtype:def?.subtype,seasonNumber:family==='Season'?Number(r.typeNumber)||1:undefined}:undefined;
     lastSlot=number;
     await beginCardArtwork(family,profile,{movieTitle:family==='Movie'?r.title:'',organizerTitle:r?.title||'Rules insert',
       onCreated:c=>{
@@ -246,6 +246,7 @@
           }else{
             const slot=rowNow(number);
             if(family==='Movie'&&(!M.titleMatches(c,slot)||!M.roleMatches(c,slot))){alert('The selected film or episode differs from the planned slot. The new card has been saved but not linked. Choose the correct episode.');return;}
+            if(family==='Season'&&!M.roleMatches(c,slot)){alert('The new card was saved, but the selected season differs from the planned slot.');return;}
             if(family!=='Movie')editCardFields(c,{title:slot.title,...(family==='Item'?{roleSubtype:profile.subtype,subtype:profile.subtype}:{}),...(slot.family==='The Golden Jupie'?{conceptId:'golden-jupie'}:{})});
             if(config())updateFields(c,slot);
             M.setLink(project,slot,c.id);
@@ -305,13 +306,10 @@
     const name=prompt('Name the independent curated set project','LX26 Final Set');
     if(!name?.trim())return;
     if(!confirm('Save a separate project with '+q.cards.length+' selected cards (including any linked assembly companions). All artwork is retained. The current project stays intact.'))return;
-    if(storageMode==='indexeddb'){
-      if(saveInFlight)await saveInFlight;
-      if(!await writeAutosave())throw Error('Save failed. Export your project JSON first.');
-      if(state!==p)throw Error('Project changed.');
-      const slot=await MNC_PROJECT_LIBRARY.create(storageKey,name.trim(),restoreProject(q),'Curated set',false);
-      message('Saved “'+slot.name+'”. Open it in Project & Backup → Project Manager.');
-      window.MNC_PROJECT_MANAGER?.refresh();
+    if(window.MNC_PROJECT_MANAGER?.createCopy){
+      const slot=await window.MNC_PROJECT_MANAGER.createCopy(name.trim(),restoreProject(q),'Curated set',{confirmed:true});
+      if(slot)message('Saved “'+slot.name+'”. Open it in Project & Backup → Project Manager.');
+      else message('See Project & Backup for the independent JSON export or storage recovery status.');
     }else{
       downloadText(JSON.stringify(q,null,2),slug(name.trim())+'.json','application/json');message('Curated project JSON downloaded. Import it as a separate project.');
     }

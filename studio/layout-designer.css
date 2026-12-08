@@ -287,7 +287,8 @@ main:has(#layoutDesigner.active) {
 .ld-handle-edge {display: none;}
 .ld-selection[data-shared="true"] .ld-handle {display: none;}
 .ld-selection[data-layer="art"] .ld-handle-edge,
-.ld-selection[data-layer="movieMembers"] .ld-handle-edge {display: block;}
+.ld-selection[data-layer="movieMembers"] .ld-handle-edge,
+.ld-selection[data-layer="seasonGrid"] .ld-handle-edge {display: block;}
 .ld-handle[data-handle="n"], .ld-handle[data-handle="s"] {
   left: 50%;
   width: 26px;
@@ -391,3 +392,10 @@ main:has(#layoutDesigner.active) {
 .mega-edit-link{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;}
 .mega-edit-link input{width:auto;flex:none;}
 #ldAssemblyTools[hidden],#assemblyEditLinks[hidden]{display:none!important;}
+
+/* Holo stack controls: visible in the layer rail, also usable by touch. */
+#ldStackHint {margin:5px 12px 2px;font-size:11px;}
+.ld-layers li.ld-imprint-row {border-left:3px solid #b4cde6;background:rgba(132,118,177,.12);}
+.ld-layers .ld-layer-move {flex:0 0 22px;width:22px;text-align:center;padding-inline:0;color:#c5d9ea;}
+.ld-layers .ld-layer-move:disabled {opacity:.35;}
+#ldLatestFoil[aria-pressed="true"] {border-color:#b6cdea;color:#d9edff;}
