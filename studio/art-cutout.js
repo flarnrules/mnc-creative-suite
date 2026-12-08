@@ -26,22 +26,29 @@ globalThis.MNC_ART_CUTOUT = (() => {
 
   function placement(card,width,height) {
     const region=MNC_ARTWORK.region(card,width,height);
-    const image=imagePlacement(region.w,region.h,MNC_ASSEMBLY.rect(card,imgBox(card)),card.fit||'cover',
+    const image=imagePlacement(region.w,region.h,MNC_ASSEMBLY.rect(card,MNC_ARTWORK.fitRect(card,imgBox(card))),card.fit||'cover',
       Number(card.zoom)||1,Number(card.panX)||0,Number(card.panY)||0);
-    const sx=image.w/region.w, sy=image.h/region.h;
-    const source={x:image.x-region.x*sx,y:image.y-region.y*sy,w:width*sx,h:height*sy};
-    return {region,image,source};
+    const sx=image.w/region.w, sy=image.h/region.h,{flipX,flipY}=MNC_ARTWORK.flips(card);
+    // Signed source coordinates preserve the original trace points when the
+    // source is reflected. The destination image box is always positive.
+    const source={x:flipX?image.x+image.w+region.x*sx:image.x-region.x*sx,
+      y:flipY?image.y+image.h+region.y*sy:image.y-region.y*sy,w:width*sx*(flipX?-1:1),h:height*sy*(flipY?-1:1)};
+    return {region,image,source,flipX,flipY};
   }
 
   function bounds(points,source){
-    const left=Math.min(...points.map(point=>point.x)), top=Math.min(...points.map(point=>point.y));
-    const right=Math.max(...points.map(point=>point.x)), bottom=Math.max(...points.map(point=>point.y));
-    return {x:source.x+source.w*left,y:source.y+source.h*top,w:(right-left)*source.w,h:(bottom-top)*source.h};
+    const xs=points.map(point=>source.x+point.x*source.w),ys=points.map(point=>source.y+point.y*source.h);
+    const left=Math.min(...xs),top=Math.min(...ys);
+    return {x:left,y:top,w:Math.max(...xs)-left,h:Math.max(...ys)-top};
   }
 
   function drawSource(ctx,image,placement){
     const region=placement.region, out=placement.image;
-    ctx.drawImage(image,region.x,region.y,region.w,region.h,out.x,out.y,out.w,out.h);
+    ctx.save();
+    ctx.translate(out.x+(placement.flipX?out.w:0),out.y+(placement.flipY?out.h:0));
+    ctx.scale(placement.flipX?-1:1,placement.flipY?-1:1);
+    ctx.drawImage(image,region.x,region.y,region.w,region.h,0,0,out.w,out.h);
+    ctx.restore();
   }
 
   function fixedPlacement(card,mask){

@@ -286,7 +286,8 @@ main:has(#layoutDesigner.active) {
 }
 .ld-handle-edge {display: none;}
 .ld-selection[data-shared="true"] .ld-handle {display: none;}
-.ld-selection[data-layer="art"] .ld-handle-edge {display: block;}
+.ld-selection[data-layer="art"] .ld-handle-edge,
+.ld-selection[data-layer="movieMembers"] .ld-handle-edge {display: block;}
 .ld-handle[data-handle="n"], .ld-handle[data-handle="s"] {
   left: 50%;
   width: 26px;

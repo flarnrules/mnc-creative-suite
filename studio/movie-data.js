@@ -61,25 +61,51 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    const variant=['archive','scorecard'].includes(v.variant)?v.variant:'collector',blocks={},custom={};
    for(const id of customIds){const x=v.custom?.[id];if(x&&typeof x==='object')custom[id]={fields:keys.filter(k=>Array.isArray(x.fields)&&x.fields.includes(k)),labels:x.labels!==false};}
    for(const {id} of definitions){const x=v.blocks?.[id];if(x)blocks[id]={background:color(x.background),opacity:n(x.opacity,.18,0,1),border:color(x.border),width:n(x.width,0,0,12),padding:n(x.padding,6,0,25),heading:x.heading!==false,headingText:typeof x.headingText==='string'?clean(x.headingText,80):undefined};}
-   return {enabled:v.enabled!==false,variant,scorecardRevision:v.scorecardRevision===2?2:1,visible:definitions.filter(d=>(variant!=='scorecard'||d.id!=='movieScoreGrid')&&(!customIds.includes(d.id)||custom[d.id])&&(Array.isArray(v.visible)?v.visible:variant==='archive'?definitions.map(d=>d.id).filter(id=>!customIds.includes(id)&&!['movieScoreGrid','movieMarks'].includes(id)):variant==='scorecard'?scorecard:collector).includes(d.id)).map(d=>d.id),blocks,custom,marks:{jupie:v.marks?.jupie!==false,cult:v.marks?.cult!==false,award:v.marks?.award!==false,access:v.marks?.access!==false},memberMode:['bars','segments','table'].includes(v.memberMode)?v.memberMode:variant==='scorecard'?'segments':'table'};
+   return {enabled:v.enabled!==false,variant,scorecardRevision:[2,3].includes(v.scorecardRevision)?v.scorecardRevision:1,visible:definitions.filter(d=>(variant!=='scorecard'||d.id!=='movieScoreGrid')&&(!customIds.includes(d.id)||custom[d.id])&&(Array.isArray(v.visible)?v.visible:variant==='archive'?definitions.map(d=>d.id).filter(id=>!customIds.includes(id)&&!['movieScoreGrid','movieMarks'].includes(id)):variant==='scorecard'?scorecard:collector).includes(d.id)).map(d=>d.id),blocks,custom,marks:{jupie:v.marks?.jupie!==false,cult:v.marks?.cult!==false,award:v.marks?.award!==false,access:v.marks?.access!==false},memberMode:['bars','segments','table'].includes(v.memberMode)?v.memberMode:variant==='scorecard'?'segments':'table'};
  }
  const design=c=>normalizeDesign(MNC_FRONT.effective(c).movieDataDesign);
  const blockDefs=d=>definitions.filter(x=>!customIds.includes(x.id)||d?.custom?.[x.id]).map(x=>({...x,fields:d?.custom?.[x.id]?.fields||x.fields,label:d?.blocks?.[x.id]?.headingText||x.label}));
  function createGroup(c){const d=design(c),id=customIds.find(k=>!d?.custom?.[k]);if(!id)throw Error('Eight custom groups are already in use.');editDesign(c,x=>{x.custom[id]={fields:['film'],labels:true};x.visible.push(id);});return id;}
  const active=c=>c?.family==='Movie'&&c.template==='Standard'&&design(c)?.enabled===true;
  function editDesign(c,fn){const d=design(c)||normalizeDesign({});fn(d);MNC_FRONT.editable(c).movieDataDesign=normalizeDesign(d);}
- const sanitize=row=>Object.fromEntries(keys.map(k=>[k,clean(row?.[k],long.has(k)?4000:500)]));
+
+ // A full private workbook/JSON is distinct from the official-scorer subset.
+ // This metadata travels with linked records; no private rows ship with Pages.
+ const coverage=raw=>['all','official','unknown'].includes(raw?.reviewerCoverage)?raw.reviewerCoverage:/\bworkbook\b|cached mnc and jupies/i.test((typeof raw?.source==='string'?raw.source:raw?.sourceName)||'')?'all':/public database/i.test((typeof raw?.source==='string'?raw.source:raw?.sourceName)||'')?'official':'unknown';
+ const scoreFields=new Set(['memberRatings','mncAverage','groupAverage','totalUnits','ratingUnit','criticDifference','minRating','maxRating','stdDev','groupEfficiency']);
+ function aliases(raw){
+   return Object.fromEntries(Object.entries(raw?.reviewerAliases||{}).slice(0,100).filter(([a,b])=>clean(a)&&clean(b)).map(([a,b])=>[clean(a,100),clean(b,100)]));
+ }
+ function displayReviewer(name,mapping={}){
+   const a=clean(name,100);return Object.hasOwn(mapping,a)?mapping[a]:a;
+ }
+ function normalizedScores(text,mapping={}){
+   // Use exact alias mappings; distinct people are never fuzzy-matched.
+   return memberScoreRows(clean(text,4000).split(/\n/)).map(row=>displayReviewer(row.name,mapping)+': '+String(row.score)+row.mark).join('\n');
+ }
+ function sanitize(row,scope='unknown',mapping={}){
+   const out=Object.fromEntries(keys.map(k=>[k,clean(row?.[k],long.has(k)?4000:500)]));
+   out.reviewerCoverage=['all','official','unknown'].includes(row?.reviewerCoverage)?row.reviewerCoverage:scope;
+   out.memberRatings=normalizedScores(out.memberRatings,mapping);
+   return out;
+ }
  function normalizeLibrary(raw){
    if(raw?.format!=='mnc-movie-episodes'||!Array.isArray(raw.episodes)||!raw.episodes.length||raw.episodes.length>5000)throw Error('Choose a valid MNC episode database JSON.');
-   const episodes=raw.episodes.map(sanitize),ids=new Set();
+   const scope=coverage(raw),mapping=aliases(raw);
+   const episodes=raw.episodes.map(row=>sanitize(row,scope,mapping)),ids=new Set();
    for(const row of episodes){if(!/^\d+$/.test(row.episode)||!row.film||ids.has(row.episode))throw Error('Episode IDs must be unique numbers and each film must have a title.');ids.add(row.episode);}
-   return {format:'mnc-movie-episodes',version:1,source:clean(raw.source),episodes:episodes.sort((a,b)=>Number(a.episode)-Number(b.episode))};
+   return {format:'mnc-movie-episodes',version:1,source:clean(raw.source),reviewerCoverage:scope,reviewerAliases:mapping,revision:Number.isSafeInteger(raw.revision)?raw.revision:0,importedAt:clean(raw.importedAt,40),episodes:episodes.sort((a,b)=>Number(a.episode)-Number(b.episode))};
  }
  const PUBLIC_URL='https://flarnrules.github.io/mnc-db/versions/v2-season-28/data/actor-data.json';
- let publicLibrary=null,publicRequest=null,publicError='',mergedCache=null;
+ let publicLibrary=null,publicRequest=null,publicError='',mergedCache=null,publicAliases={};
+ const privateCacheKey='mnc-private-movie-episodes-v1';
+ let cachedPrivate=null,cacheRead=false,privateCacheWarning='';
+ const normalizedLibraries=new WeakMap();
  const uniqueNames=rows=>[...new Set((Array.isArray(rows)?rows:[]).map(x=>clean(x?.name)).filter(Boolean))].join(', ');
  function fromPublic(raw){
    if(!Array.isArray(raw?.films)||!raw.films.length||raw.films.length>5000)throw Error('Unexpected MNC database format.');
+   const mapped={};for(const f of raw.films)for(const r of Array.isArray(f.scores)?f.scores:[]){const raw=clean(r.scorer,100),shown=clean(r.display,100);if(raw&&shown&&raw!==shown)mapped[raw]=shown;}
+   publicAliases=Object.fromEntries(Object.entries(mapped));
    const episodes=raw.films.map(f=>{
      const i=f.industry||{},writers=Array.isArray(i.writers)?i.writers:[],producers=Array.isArray(i.producers)?i.producers:[];
      const principal=Array.isArray(f.cast)?f.cast.filter(x=>Number(x.order)>0&&Number(x.order)<=5).sort((a,b)=>a.order-b.order):[];
@@ -88,24 +114,53 @@ globalThis.MNC_MOVIE_DATA=(()=>{
        director:uniqueNames(i.directors),producer:preferred(producers,['producer','co-producer']),writer:preferred(writers,['screenplay','writer','screenwriter','written by']),
        studio:uniqueNames(i.studios),cast:uniqueNames(principal),memberRatings:f.status==='planned'?'':(Array.isArray(f.scores)?f.scores:[]).filter(x=>parseMemberScore(x.value)&&clean(x.display||x.scorer)).map(x=>clean(x.display||x.scorer)+': '+markedScore(x.value)).join('\n')};
    });
-   return normalizeLibrary({format:'mnc-movie-episodes',source:'MNC public database · v2-season-28',episodes});
+   return normalizeLibrary({format:'mnc-movie-episodes',source:'MNC public database · v2-season-28',reviewerCoverage:'official',reviewerAliases:publicAliases,episodes});
+ }
+
+ function safeLibrary(raw){
+   if(!raw||typeof raw!=='object')return null;
+   if(normalizedLibraries.has(raw))return normalizedLibraries.get(raw);
+   let v=null;try{v=normalizeLibrary(raw);}catch{}
+   normalizedLibraries.set(raw,v);return v;
+ }
+ function readPrivateCache(){
+   if(!cacheRead){cacheRead=true;try{const raw=globalThis.localStorage?.getItem(privateCacheKey);if(raw)cachedPrivate=normalizeLibrary(JSON.parse(raw));}catch{}}
+   return cachedPrivate;
+ }
+ function compatible(a,b){
+   return a&&b&&key(a.film)===key(b.film)&&(!a.year||!b.year||a.year===b.year);
  }
  function mergeLibraries(local,pub){
-   if(!pub)return local||{episodes:[],source:''};
-   if(!local?.episodes?.length)return pub;
+   if(!local?.episodes?.length)return pub||{episodes:[],source:'',reviewerCoverage:'unknown',reviewerAliases:{}};
+   if(!pub?.episodes?.length)return local;
    const rows=new Map(pub.episodes.map(x=>[x.episode,x]));
    for(const row of local.episodes){
-     const p=rows.get(row.episode);
-     // Match episode and title/year before filling gaps. A mismatched ID stays local.
-     const compatible=p&&key(p.film)===key(row.film)&&(!p.year||!row.year||p.year===row.year);
-     rows.set(row.episode,compatible?Object.fromEntries(keys.map(k=>[k,k==='memberRatings'?row[k]||'':row[k]!==undefined&&row[k]!==null&&row[k]!==''?row[k]:p[k]||''])):row);
+     const other=rows.get(row.episode);
+     if(!compatible(row,other)){rows.set(row.episode,row);continue;}
+     // Score coverage takes priority over a newer incomplete/public snapshot.
+     const scoreRow=coverage(row)==='all'||coverage(other)!=='all'?row:other;
+     rows.set(row.episode,{...Object.fromEntries(keys.map(k=>[k,scoreFields.has(k)?scoreRow[k]||'':row[k]||other[k]||''])),reviewerCoverage:coverage(scoreRow)});
    }
-   return {format:'mnc-movie-episodes',version:1,source:(local.source||'Local episode database')+' + MNC public database',episodes:[...rows.values()].sort((a,b)=>Number(a.episode)-Number(b.episode))};
+   const mapping={...aliases(pub),...aliases(local)};
+   return {format:'mnc-movie-episodes',version:1,source:local.source||pub.source,reviewerCoverage:[...rows.values()].some(r=>coverage(r)==='all')?'all':coverage(local),reviewerAliases:mapping,revision:Math.max(local.revision||0,pub.revision||0),episodes:[...rows.values()].sort((a,b)=>Number(a.episode)-Number(b.episode))};
  }
  function library(p){
-   const local=p.movieEpisodeLibrary||globalThis.MNC_MOVIE_EPISODES_LOCAL;
-   if(mergedCache?.local===local&&mergedCache?.pub===publicLibrary)return mergedCache.value;
-   const value=mergeLibraries(local,publicLibrary);mergedCache={local,pub:publicLibrary,value};return value;
+   // Prefer explicit private imports and newer corrected datasets; incomplete
+   // records can fill production metadata but never replace complete scores.
+   const bundled=safeLibrary(globalThis.MNC_MOVIE_EPISODES_LOCAL),project=safeLibrary(p?.movieEpisodeLibrary),cache=readPrivateCache();
+   if(mergedCache?.bundled===bundled&&mergedCache?.project===project&&mergedCache?.cache===cache&&mergedCache?.pub===publicLibrary)return mergedCache.value;
+   const inputs=[bundled,project,cache].filter(Boolean).sort((a,b)=>{
+     const time=x=>Date.parse(x.importedAt)||0;
+     return time(a)-time(b)||(a.revision||0)-(b.revision||0);
+   });
+   let value=publicLibrary;
+   for(const data of inputs)value=mergeLibraries(data,value);
+   value=value||{episodes:[],source:'',reviewerCoverage:'unknown',reviewerAliases:{}};
+   mergedCache={bundled,project,cache,pub:publicLibrary,value};return value;
+ }
+ function libraryStatus(p){
+   const lib=library(p),complete=lib.episodes.filter(r=>coverage(r)==='all').length;
+   return complete?complete+' episodes with complete private reviewer data (on this device).'+(privateCacheWarning?' '+privateCacheWarning:''):lib.episodes.length?'Public records only — import the full workbook or private episode JSON to include hidden critics, units and external ratings.':'Import your private episode database or choose from the public records when they load.';
  }
  async function refreshPublic(force=false){
    if(publicRequest)return publicRequest;if(publicLibrary&&!force)return publicLibrary;
@@ -121,27 +176,57 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    const src=c.movieData?.source||{},ep=clean(src.episode||c.episode),film=key(src.film||c.film||c.title);
    const yr=clean(src.year||String(c.film||c.title||'').match(/\((\d{4})\)\s*$/)?.[1]);
    const match=row=>key(row.film)===film&&(!yr||!row.year||String(row.year)===yr);
-   if(ep){const row=rows.find(row=>String(row.episode)===ep&&(!film||match(row)));if(row)return row;}
+   if(ep){return rows.find(row=>String(row.episode)===ep&&(!film||match(row)))||null;}
    const matches=rows.filter(match);return matches.length===1?matches[0]:null;
  }
  function findRecord(c,p){return compatibleRecord(c,library(p).episodes||[]);}
+
+ function scoreSource(c){
+   const p=typeof state!=='undefined'?state:{};
+   const lib=library(p),src=c.movieData?.source;
+   const row=compatibleRecord(c,lib.episodes);
+   const snapshot=src?sanitize(src,coverage(c.movieData),lib.reviewerAliases):null;
+   const chosen=coverage(row)==='all'?row:coverage(snapshot)==='all'?snapshot:row||snapshot;
+   return {lib,row,snapshot,chosen,scope:coverage(chosen)};
+ }
  function values(c){
-   const src=c.movieData?.source||{},o=c.movieData?.overrides||{},fallback={film:c.film||c.title,episode:c.episode,picker:c.picker};
-   const project=typeof state!=='undefined'?state:null;
-   const local=project?.movieEpisodeLibrary||globalThis.MNC_MOVIE_EPISODES_LOCAL;
-   const row=compatibleRecord(c,local?.episodes||[]),pub=compatibleRecord(c,publicLibrary?.episodes||[]);
-   // The selected workbook is authoritative, even when its reviewer list is
-   // empty. Manual overrides are always respected; public data only fills gaps.
-   return Object.fromEntries(keys.map(k=>{
-     let value=Object.hasOwn(o,k)?o[k]:
-       row&&(k==='memberRatings'||clean(row[k])!=='')?row[k]:
-       clean(src[k])!==''?src[k]:clean(pub?.[k])!==''?pub[k]:fallback[k];
+   const o=c.movieData?.overrides||{},fallback={film:c.film||c.title,episode:c.episode,picker:c.picker};
+   const {lib,row,snapshot,chosen,scope}=scoreSource(c);
+   const mapping={...publicAliases,...lib.reviewerAliases};
+   const output=Object.fromEntries(keys.map(k=>{
+     let value;
+     if(Object.hasOwn(o,k))value=o[k];
+     else if(scoreFields.has(k)&&chosen&&(scope==='all'||k==='memberRatings'))value=chosen[k];
+     else value=row?.[k]||snapshot?.[k]||fallback[k];
      return [k,clean(value,long.has(k)?4000:500)];
    }));
+   output.memberRatings=normalizedScores(output.memberRatings,mapping);
+   // Manual score edits should not leave a stale database average alongside
+   // a different list. Annotated cells retain their mark and the workbook's
+   // numeric-only average policy, unless the user explicitly sets an average.
+   if(Object.hasOwn(o,'memberRatings')&&!Object.hasOwn(o,'mncAverage')){
+     const numeric=memberScoreRows(output.memberRatings.split(/\n/)).filter(r=>!r.mark);
+     output.mncAverage=numeric.length?String(numeric.reduce((s,r)=>s+r.score,0)/numeric.length):'';
+   }
+   return output;
+ }
+ function scoreStatus(c){
+   const {scope}=scoreSource(c),o=c.movieData?.overrides||{},v=values(c);
+   const rows=memberScoreRows(v.memberRatings.split(/\n/)),manual=Object.hasOwn(o,'memberRatings')||Object.hasOwn(o,'mncAverage');
+   return {scope,manual,count:rows.length,external:externalRows(v).length,unit:v.ratingUnit};
+ }
+ function resetScores(c){
+   const o={...c.movieData?.overrides};
+   for(const k of ['memberRatings','mncAverage','groupAverage','totalUnits'])delete o[k];
+   editCardFields(c,{movieData:{...c.movieData,version:1,overrides:o}});
  }
  function link(c,row,sourceName){
-   const source=sanitize(row);
-   if(c.movieData?.source?.episode===source.episode){for(const k of keys)if(k!=='memberRatings'&&!source[k]&&c.movieData.source[k])source[k]=c.movieData.source[k];}
+   const source=sanitize(row,coverage({sourceName}));
+   if(c.movieData?.source?.episode===source.episode){
+     const old=c.movieData.source,keep=coverage(old)==='all'&&coverage(source)!=='all';
+     for(const k of keys)if(scoreFields.has(k)){if(keep)source[k]=old[k]||'';}else if(!source[k]&&old[k])source[k]=old[k];
+     if(keep)source.reviewerCoverage='all';
+   }
    editCardFields(c,{movieData:{version:1,source,sourceName:clean(sourceName),overrides:{...c.movieData?.overrides}},film:source.film+(source.year?' ('+source.year+')':''),episode:source.episode,picker:source.picker});
    if(c.movieAutoTitle||!c.title||c.title==='Untitled'){editCardFields(c,{title:c.film});delete c.movieAutoTitle;}
  }
@@ -151,12 +236,12 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    if(c.family!=='Movie')return;
    variant=['archive','scorecard'].includes(variant)?variant:'collector';
    if(!c.movieLayoutBackup)c.movieLayoutBackup={template:c.template,artWindow:clone(c.artWindow||null),artworkProfile:c.artworkProfile??null,layoutDesign:clone(c.layoutDesign||null),plateHeight:c.frontLayout?.plateHeight??null,oldDesign:clone(c.frontLayout?.movieDataDesign||null)};
-   c.template='Standard';if(variant==='scorecard')c.artworkProfile='custom';c.artWindow={x:.07,y:.14,w:.86,h:variant==='archive'?.23:variant==='scorecard'?.19:.32};
+   c.template='Standard';if(variant==='scorecard')c.artworkProfile='custom';c.artWindow={x:.07,y:.14,w:.86,h:variant==='archive'?.23:variant==='scorecard'?.225:.32};
    const layout=MNC_LAYOUT.editable(c);
    for(const id of ['art','plate','title','copyRule',...definitions.map(d=>d.id)]){const e=layout.layers[id];if(e){for(const k of ['x','y','w','h','hidden'])delete e[k];MNC_LAYOUT.cleanLayer(c,id);}}
    layout.artFlow=0;delete layout.contentTop;delete layout.followArt;
    MNC_FRONT.editable(c).plateHeight=66;
-   const old=design(c);MNC_FRONT.editable(c).movieDataDesign=normalizeDesign({variant,scorecardRevision:variant==='scorecard'?2:1,blocks:old?.blocks,custom:old?.custom,marks:old?.marks,memberMode:variant==='scorecard'?'segments':old?.memberMode,visible:[...(variant==='scorecard'?scorecard:variant==='archive'?definitions.filter(d=>!customIds.includes(d.id)&&!['movieScoreGrid','movieMarks'].includes(d.id)).map(d=>d.id):collector),...(old?.visible||[]).filter(id=>customIds.includes(id))]});
+   const old=design(c);MNC_FRONT.editable(c).movieDataDesign=normalizeDesign({variant,scorecardRevision:variant==='scorecard'?3:1,blocks:old?.blocks,custom:old?.custom,marks:old?.marks,memberMode:variant==='scorecard'?'segments':old?.memberMode,visible:[...(variant==='scorecard'?scorecard:variant==='archive'?definitions.filter(d=>!customIds.includes(d.id)&&!['movieScoreGrid','movieMarks'].includes(d.id)).map(d=>d.id):collector),...(old?.visible||[]).filter(id=>customIds.includes(id))]});
    if(!c.movieData?.source){const row=findRecord(c,p);if(row)link(c,row,library(p).source);}
  }
  function upgradeScorecard(c){
@@ -186,7 +271,7 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    case 'movieFilm':return [join(v.year,suf(v.runtime,' min'),v.genre),creditRows(c).some(r=>r.id==='movieCreditDirector')?'':pre('Dir. ',v.director)].filter(Boolean);
    case 'movieEpisode':return [join(pre('S',v.season),pre('EP ',v.episode),pre('WK ',v.week)),join(v.date,pre('Pick: ',v.picker))].filter(Boolean);
    case 'movieAverage':return v.mncAverage?[suf(v.mncAverage,'/5'),join(v.groupAverage?'Group '+v.groupAverage+'/5':'',suf(v.totalUnits,' units'))].filter(Boolean):[join(v.groupAverage?'Group '+v.groupAverage+'/5':'',suf(v.totalUnits,' units'))].filter(Boolean);
-   case 'movieExternal':if(d?.variant==='scorecard'&&d.scorecardRevision===2)return externalRows(v).map(row=>row.label+' '+row.score);return [join(v.imdb?'IMDb '+v.imdb+'/10':'',v.criticBenchmark?'Critics '+v.criticBenchmark+'/5':''),join(pre('RT ',suf(v.rtCritics,'%')),pre('Aud ',suf(v.rtAudience,'%'))),join(pre('Meta ',suf(v.metacritic,'/100')),pre('User ',suf(v.metaUser,'/10')))].filter(Boolean);
+   case 'movieExternal':if(d?.variant==='scorecard'&&d.scorecardRevision>=2)return externalRows(v).map(row=>row.label+' '+row.score);return [join(v.imdb?'IMDb '+v.imdb+'/10':'',v.criticBenchmark?'Critics '+v.criticBenchmark+'/5':''),join(pre('RT ',suf(v.rtCritics,'%')),pre('Aud ',suf(v.rtAudience,'%'))),join(pre('Meta ',suf(v.metacritic,'/100')),pre('User ',suf(v.metaUser,'/10')))].filter(Boolean);
    case 'movieMembers':return memberScoreRows(v.memberRatings.split(/\n/)).map(row=>row.name+': '+displayNum(row.score)+row.mark);
    case 'movieAnalytics':return [join(pre('Δ critics ',v.criticDifference),v.minRating&&v.maxRating?'Range '+v.minRating+'–'+v.maxRating:''),join(pre('SD ',v.stdDev),pre('Eff. ',v.groupEfficiency),pre('Jupie votes ',v.jupieVotes))].filter(Boolean);
    case 'movieUnit':return v.ratingUnit?[v.ratingUnit]:[];
@@ -210,6 +295,24 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    const rows=revisedGroups.flatMap(row=>row.filter(id=>d.visible.includes(id)&&content(c,id,v).length));
    const gap=5,x=52,w=646,available=Math.max(1,end-start-gap*Math.max(0,rows.length-1));
    const heights=rows.map(id=>id==='movieMembers'?0:id==='movieEpisode'?52:id==='movieExternal'?50:id==='movieMarks'?24:id==='movieUnit'?24:id==='movieAwards'?Math.min(58,12+19*content(c,id,v).length):34);
+   if(d.scorecardRevision>=3){
+     const desired=rows.map(id=>{
+       if(id==='movieMembers'){
+         const scores=memberScoreRows(v.memberRatings.split(/\n/));
+         const note=scores.some(row=>row.mark);
+         return 12+26+(v.ratingUnit?20:0)+scores.length*28+(note?18:0);
+       }
+       if(id==='movieEpisode')return 48;
+       if(id==='movieExternal')return 57;
+       if(id==='movieAwards')return Math.min(66,12+20*content(c,id,v).length);
+       return heights[rows.indexOf(id)];
+     });
+     const total=desired.reduce((sum,h)=>sum+h,0),scale=Math.min(1,available/Math.max(1,total));
+     let y=start;const boxes={};
+     rows.forEach((id,i)=>{const h=desired[i]*scale;boxes[id]={x,y,w,h};y+=h+gap;});
+     for(const {id} of definitions)if(!boxes[id])boxes[id]={x,y:start,w,h:40};
+     return boxes;
+   }
    const memberIndex=rows.indexOf('movieMembers'),support=heights.reduce((sum,h)=>sum+h,0);
    let scale=1;
    if(memberIndex>=0){
@@ -224,7 +327,7 @@ globalThis.MNC_MOVIE_DATA=(()=>{
  }
  function positions(c,start,end){
    const d=design(c),v=values(c);
-   if(d.variant==='scorecard'&&d.scorecardRevision===2)return revisedPositions(c,start,end,d,v);
+   if(d.variant==='scorecard'&&d.scorecardRevision>=2)return revisedPositions(c,start,end,d,v);
    const rows=groups.map(row=>row.filter(id=>d.visible.includes(id)&&content(c,id,v).length)).filter(row=>row.length);
    const gap=5,x=52,w=646,available=Math.max(30,end-start-gap*Math.max(0,rows.length-1));
    const weights=rows.map(row=>Math.max(...row.map(id=>id==='movieScoreGrid'?3.3:id==='movieMarks'?.85:id==='movieAverage'||id==='movieExternal'?1.65:id==='movieMembers'?(d.memberMode==='segments'?Math.max(6.4,content(c,id,v).length*.85):1.55):id==='movieAwards'?1+Math.min(2,Math.max(0,content(c,id,v).length-1)*.4):1)));
@@ -241,12 +344,13 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    const x=rect.x+pad,w=Math.max(4,rect.w-2*pad),limit=rect.y+rect.h-pad;let y=rect.y+pad;
    const labelSize=Math.min(15,Math.max(8,rect.h*.22));
    const spec=MNC_FRONT.style(c,id,{size:def.size,weight:id==='movieAverage'?700:500,color:theme.ink,family:'system-ui',align:id==='movieScoreGrid'||id==='movieMarks'?'center':'left'});
-   const revised=d.variant==='scorecard'&&d.scorecardRevision===2;
+   const revised=d.variant==='scorecard'&&d.scorecardRevision>=2,compact=revised&&d.scorecardRevision>=3;
+   if(compact&&id==='movieMembers'&&d.memberMode==='segments'){paintCompactGrid(ctx,c,lines,{x,y,w,h:Math.max(0,limit-y)},spec,theme,cfg);ctx.restore();return;}
    if(revised&&id==='movieEpisode'){
      paintEpisodeStrip(ctx,values(c),{x,y,w,h:Math.max(0,limit-y)},spec,theme);ctx.restore();return;
    }
    if(revised&&id==='movieExternal'){
-     paintExternalStrip(ctx,externalRows(values(c)),{x,y,w,h:Math.max(0,limit-y)},spec,theme);ctx.restore();return;
+     paintExternalStrip(ctx,externalRows(values(c)),{x,y,w,h:Math.max(0,limit-y)},spec,theme,compact);ctx.restore();return;
    }
    if(cfg.heading&&(!revised||id!=='movieAwards'||d.blocks[id]?.headingText!==undefined)){
      ctx.font='700 '+labelSize+'px system-ui';ctx.fillStyle=theme.quiet||theme.ink;ctx.textBaseline='top';
@@ -283,6 +387,48 @@ globalThis.MNC_MOVIE_DATA=(()=>{
      for(let i=0;i<Math.min(max,rows.length);i++)text(i===max-1&&rows.length>max?rows[i]+'…':rows[i],y+i*step,size);
    }ctx.restore();
  }
+ function averageTint(value){
+   const v=Math.min(5,Math.max(0,Number(value))),stops=[[185,49,64],[165,109,33],[37,134,72]];
+   const i=v<=2.5?0:1,t=v<=2.5?v/2.5:(v-2.5)/2.5;
+   const rgb=stops[i].map((a,j)=>Math.round(a+(stops[i+1][j]-a)*t));
+   const lum=rgb.map(n=>{const x=n/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;}).reduce((s,x,j)=>s+x*[.2126,.7152,.0722][j],0);
+   return {background:'#'+rgb.map(n=>n.toString(16).padStart(2,'0')).join(''),ink:lum>.179?'#101319':'#ffffff'};
+ }
+ function paintCompactGrid(ctx,c,lines,r,spec,theme,cfg){
+   const rows=memberScoreRows(lines);if(!rows.length||r.h<=0||r.w<=0)return;
+   const v=values(c),status=scoreStatus(c),marked=rows.some(row=>row.mark);
+   const unit=v.ratingUnit,hasAvg=v.mncAverage!==''&&Number.isFinite(Number(v.mncAverage)),header=cfg.heading;
+   const scale=Math.min(1,r.h/Math.max(1,(header?26:0)+(unit?20:0)+(marked?17:0)+rows.length*20));
+   let y=r.y;
+   ctx.save();ctx.textBaseline='middle';ctx.textAlign='left';
+   if(header){
+     const h=26*scale,heading=cfg.headingText??'MNC CRITIC SCORES';
+     const avgLabel=status.manual?'EDITED AVG':status.scope==='official'?'GROUP AVG':'MNC AVG';
+     const avgText=hasAvg?avgLabel+' '+Number(v.mncAverage).toFixed(2)+'/5':'';
+     const badgeFont=Math.min(17,Math.max(5,h*.69));ctx.font='700 '+badgeFont+'px system-ui';
+     const badgeW=avgText?Math.min(r.w*.45,ctx.measureText(avgText).width+18*scale):0;
+     ctx.fillStyle=theme.quiet||spec.color;ctx.font='700 '+Math.min(18,Math.max(5,h*.7))+'px system-ui';
+     ctx.fillText(heading,r.x,y+h/2,Math.max(1,r.w-badgeW-8));
+     if(avgText){
+       const tint=averageTint(v.mncAverage),bx=r.x+r.w-badgeW;
+       ctx.fillStyle=tint.background;ctx.beginPath();ctx.roundRect(bx,y,badgeW,h,Math.min(5,h/3));ctx.fill();
+       ctx.fillStyle=tint.ink;ctx.textAlign='center';ctx.font='700 '+badgeFont+'px system-ui';ctx.fillText(avgText,bx+badgeW/2,y+h/2,Math.max(1,badgeW-5));ctx.textAlign='left';
+     }
+     y+=h;
+   }
+   if(unit){
+     const h=20*scale;ctx.font='500 '+Math.min(16,Math.max(5,h*.83))+'px system-ui';ctx.fillStyle=theme.quiet||spec.color;
+     ctx.fillText('Unit: '+unit+' · 0–5',r.x,y+h/2,r.w);y+=h;
+   }
+   const noteH=marked?17*scale:0,gridH=Math.min(Math.max(0,r.y+r.h-y-noteH),rows.length*28);
+   const explicit=Number.isFinite(MNC_FRONT.effective(c).text?.movieMembers?.size);
+   paintMemberSegments(ctx,lines,{x:r.x,y,w:r.w,h:gridH},{...spec,size:explicit?spec.size:21},theme,true);
+   if(marked){
+     ctx.fillStyle=theme.quiet||spec.color;ctx.font='500 '+Math.min(13,Math.max(5,noteH*.8))+'px system-ui';
+     ctx.textAlign='left';ctx.fillText('* Annotated score; excluded from workbook average',r.x,y+gridH+noteH/2,r.w);
+   }
+   ctx.restore();
+ }
  function ratingSegments(value){
    const n=Number(value);if(value===''||value==null||!Number.isFinite(n))return null;
    return Array.from({length:5},(_,i)=>Math.min(1,Math.max(0,n-i)));
@@ -294,13 +440,13 @@ globalThis.MNC_MOVIE_DATA=(()=>{
      return score?[{name:m[1].trim(),...score}]:[];
    });
  }
- function paintMemberSegments(ctx,lines,r,spec,theme){
+ function paintMemberSegments(ctx,lines,r,spec,theme,compact=false){
    const rows=memberScoreRows(lines);
    if(!rows.length||r.h<=0||r.w<=0)return;
-   const rh=r.h/rows.length,font=Math.min(spec.size,rh*.72),barH=rh*.73;
+   const rh=compact?Math.min(28,r.h/rows.length):r.h/rows.length,font=Math.min(spec.size,rh*(compact?.8:.72)),barH=rh*(compact?.62:.73);
    ctx.save();ctx.textBaseline='middle';ctx.font=(spec.italic?'italic ':'')+spec.weight+' '+font+'px '+spec.family;
-   const labelGap=Math.min(10,r.w*.025);
-   const nameW=Math.min(r.w*.31,Math.max(r.w*.16,...rows.map(row=>ctx.measureText(row.name).width+3)));
+   const labelGap=Math.min(compact?7:10,r.w*.025);
+   const nameW=Math.min(r.w*.31,Math.max(r.w*(compact?.12:.16),...rows.map(row=>ctx.measureText(row.name).width+3)));
    const scoreW=Math.min(r.w*.18,Math.max(r.w*.07,...rows.map(row=>ctx.measureText(displayNum(row.score)+row.mark).width+3)));
    const barW=r.w-nameW-scoreW-2*labelGap;
    const gap=Math.min(5,barW*.025),segW=(barW-4*gap)/5;
@@ -331,14 +477,14 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    lines.forEach((line,i)=>{ctx.font=(i?'500 ':'700 ')+size+'px '+spec.family;ctx.fillStyle=i?theme.quiet||spec.color:spec.color;ctx.fillText(line,r.x+r.w/2,r.y+(i+.5)*height,r.w);});
    ctx.restore();
  }
- function paintExternalStrip(ctx,rows,r,spec,theme){
+ function paintExternalStrip(ctx,rows,r,spec,theme,compact=false){
    if(!rows.length||!r.w||!r.h)return;
    const gap=5,w=(r.w-gap*(rows.length-1))/rows.length;
    ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
    rows.forEach((row,i)=>{
      const x=r.x+i*(w+gap);ctx.fillStyle=spec.color;ctx.save();ctx.globalAlpha*=.11;ctx.fillRect(x,r.y,w,r.h);ctx.restore();
-     ctx.font='700 '+Math.min(12,r.h*.3)+'px system-ui';ctx.fillStyle=theme.quiet||spec.color;ctx.fillText(row.label,x+w/2,r.y+r.h*.23,w-4);
-     ctx.font='700 '+Math.min(21,r.h*.49)+'px '+spec.family;ctx.fillStyle=spec.color;ctx.fillText(row.score,x+w/2,r.y+r.h*.67,w-4);
+     ctx.font='700 '+Math.min(compact?14:12,r.h*.3)+'px system-ui';ctx.fillStyle=theme.quiet||spec.color;ctx.fillText(row.label,x+w/2,r.y+r.h*.23,w-4);
+     ctx.font='700 '+Math.min(compact?24:21,r.h*.49)+'px '+spec.family;ctx.fillStyle=spec.color;ctx.fillText(row.score,x+w/2,r.y+r.h*.67,w-4);
    });
    ctx.restore();
  }
@@ -391,9 +537,20 @@ globalThis.MNC_MOVIE_DATA=(()=>{
      const found=[];if((r.B||'').includes('🔭'))found.push('Jupie mark (recorded)');if(r.AE)found.push('MNC Cult Classic Mark of Approval');
      for(const a of awards)if(a.C&&a.B===r.M&&key(a.D)===key(r.A))found.push(a.C);v.awards=[...new Set(found)].join('\n');return v;
    });
-   return normalizeLibrary({format:'mnc-movie-episodes',version:1,source:file.name+' — cached mnc and jupies values',episodes});
+   return normalizeLibrary({format:'mnc-movie-episodes',version:1,source:file.name+' — cached mnc and jupies values',reviewerCoverage:'all',episodes});
  }
- async function importFile(file){const data=/\.xls[mx]$/i.test(file.name)?await readWorkbook(file):normalizeLibrary(JSON.parse(await file.text()));state.movieEpisodeLibrary=data;persist();return data;}
+ async function importFile(file){
+   const project=state;
+   const data=/\.xls[mx]$/i.test(file.name)?await readWorkbook(file):normalizeLibrary(JSON.parse(await file.text()));
+   data.importedAt=new Date().toISOString();
+   cacheRead=true;cachedPrivate=data;mergedCache=null;privateCacheWarning='';
+   // Save the derived records, never the source workbook. Browser and project
+   // storage are private to the device/session and are not uploaded to MNCDB.
+   try{if(globalThis.localStorage)globalThis.localStorage.setItem(privateCacheKey,JSON.stringify(data));}
+   catch{privateCacheWarning='Browser cache is full; keep a project backup or reimport when needed.';}
+   if(state===project){project.movieEpisodeLibrary=data;persist();}
+   return data;
+ }
  function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;}
  function button(host,label,fn){const b=el('button',label);b.type='button';b.onclick=fn;host.append(b);return b;}
  function label(host,text,control){const l=el('label',text,'label');l.append(control);host.append(l);return control;}
@@ -404,25 +561,34 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    if(!preview)host.append(el('p','Choose an episode and artwork. Film-linked items and Awards specify their own eligibility and effects; Movie cards need no special rule by default.','muted'));
    const primary=el('div',null,'buttonbar');host.append(primary);
    if(d?.variant!=='scorecard'||!active(c))button(primary,'Use Movie Scorecard',()=>{if(confirm('Apply Movie Scorecard? Artwork/title and movie-data positions will reset. Prior layout can be restored.'))mutate(card=>applyPreset(card,'scorecard',state));});
-   if(active(c)&&d?.variant==='scorecard'&&d.scorecardRevision!==2)button(primary,'Use revised Scorecard',()=>{
-     if(confirm('Apply the revised layout with a compact artwork window, full critic grid, episode strip and external ratings? Card artwork, title and content are retained. Layout positions reset; the prior layout can be restored.'))mutate(card=>upgradeScorecard(card));
+   if(active(c)&&d?.variant==='scorecard'&&d.scorecardRevision!==3)button(primary,'Use revised Scorecard',()=>{
+     if(confirm('Apply the updated Movie Scorecard with compact critic rows, rating unit, average color, episode strip and external ratings? Card artwork, title and content are retained. Layout positions reset; the prior layout can be restored.'))mutate(card=>upgradeScorecard(card));
    });
    if(c.movieScorecardRevisionBackup)button(primary,'Undo revised layout',()=>mutate(card=>undoScorecardUpgrade(card)));
    if(openLayout)button(primary,'Open Layout Designer',openLayout);
+   if(openLayer&&active(c)){
+     button(primary,'Resize critic grid',()=>openLayer('movieMembers'));
+     button(primary,'Adjust artwork',()=>openLayer('art'));
+   }
    const advanced=el('details');advanced.className='inspector-subsection';advanced.dataset.movieAdvanced='';advanced.open=preview||!!advancedOpen;
    advanced.append(el('summary','Advanced movie layout options'));
    const buttons=el('div',null,'buttonbar');advanced.append(buttons);
    for(const [variant,title] of [['collector','Movie Collector'],['archive','Movie Archive'],['scorecard','Reset Movie Scorecard']])button(buttons,title,()=>{if(confirm('Apply '+title+'? Artwork/title and movie-data positions will reset. Prior layout can be restored.'))mutate(card=>applyPreset(card,variant,state));});
    if(d?.enabled||c.movieLayoutBackup)button(buttons,'Restore prior layout',()=>{if(confirm('Restore prior layout geometry? Movie data remains saved.'))mutate(restoreLayout);});
    if(!preview){
-     const status=el('p',(lib.episodes?.length||0)+' episodes available. '+(lib.source||'Loading the public MNC database…'),'muted');host.append(status);
+     const stats=scoreStatus(c);
+     const status=el('p',libraryStatus(state),'muted');host.append(status);
+     const detail=stats.count+' recorded critic '+(stats.count===1?'score':'scores')+' · '+(stats.scope==='all'?'Complete reviewer source':stats.scope==='official'?'Official reviewer subset':'Source coverage unknown')+(stats.manual?' · Manual edits':'')+' · '+stats.external+' external ratings';
+     host.append(el('p',detail,'muted'));
+     if(stats.manual&&stats.scope==='all')button(host,'Use complete database scores',()=>{if(confirm('Replace this card’s manual score/average edits with complete database values?'))mutate(resetScores);});
      const projectAtRender=state;
      const refreshIfCurrent=()=>{if(state===projectAtRender&&host.isConnected&&host.dataset.movieCard===(c.id||''))refresh?.();};
      const publicStatus=el('p',publicLibrary?'Public database loaded · local values take priority.':publicError?'Public database unavailable: '+publicError:'Public database not loaded yet.','muted');host.append(publicStatus);
      const sync=button(host,'Refresh MNC public database',async()=>{sync.disabled=true;publicStatus.textContent='Loading public episode and production records…';try{await refreshPublic(true);refreshIfCurrent();}catch(e){publicStatus.textContent=e.message+' · Local data remains available.';}finally{sync.disabled=false;}});
      const url=el('a','Open MNC public database');url.href='https://flarnrules.github.io/mnc-db/';url.target='_blank';url.rel='noopener noreferrer';host.append(url);
      if(!publicLibrary&&!publicError){refreshPublic().then(refreshIfCurrent).catch(e=>{publicStatus.textContent=e.message+' · Import local JSON or try refreshing.';});}
-     const file=el('input');file.type='file';file.accept='.json,.xlsx,.xlsm';label(host,'Import episode JSON / MNC workbook',file);
+     const file=el('input');file.type='file';file.accept='.json,.xlsx,.xlsm';label(host,'Import full private scores (JSON / MNC workbook)',file);
+     host.append(el('p','Imported episode records are saved on this device and in the project backup. They are not published to the public website.','muted'));
      file.onchange=async()=>{const f=file.files[0];if(!f)return;file.disabled=true;try{await importFile(f);refresh?.();}catch(e){status.textContent=e.message;}finally{file.disabled=false;}};
      const search=el('input');search.dataset.movieSearch='';search.value=query;search.placeholder='Search film, season or episode';label(host,'Find episode',search);
      const select=el('select');select.dataset.movieEpisode='';label(host,'Episode',select);const candidate=findRecord(c,state);
@@ -445,5 +611,5 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    if(!preview){const manual=el('details');manual.dataset.movieManual='';manual.open=!!manualOpen;manual.append(el('summary','Edit individual movie data values'));host.append(manual);const v=values(c);
      for(const k of keys){const control=el(long.has(k)?'textarea':'input');control.value=v[k];label(manual,names[k],control);control.onchange=()=>mutate(card=>override(card,k,control.value));}}
  }
- return {upgradeScorecard,undoScorecardUpgrade,parseMemberScore,memberScoreRows,externalRows,revisedPositions,definitions,ratingSegments,paintMemberSegments,blockDefs,customIds,createGroup,marks,fromPublic,mergeLibraries,refreshPublic,names,keys,long,productionFields,normalizeCredits,creditSettings,editCredits,creditRows,normalizeDesign,design,active,editDesign,values,link,override,resetField,applyPreset,restoreLayout,content,positions,styleBlock,paintBlock,addLayers,normalizeLibrary,library,findRecord,readWorkbook,importFile,renderPanel};
+ return {libraryStatus,scoreStatus,averageTint,resetScores,upgradeScorecard,undoScorecardUpgrade,parseMemberScore,memberScoreRows,externalRows,revisedPositions,definitions,ratingSegments,paintMemberSegments,blockDefs,customIds,createGroup,marks,fromPublic,mergeLibraries,refreshPublic,names,keys,long,productionFields,normalizeCredits,creditSettings,editCredits,creditRows,normalizeDesign,design,active,editDesign,values,link,override,resetField,applyPreset,restoreLayout,content,positions,styleBlock,paintBlock,addLayers,normalizeLibrary,library,findRecord,readWorkbook,importFile,renderPanel};
 })();

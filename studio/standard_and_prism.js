@@ -11,6 +11,20 @@
  window.MNC_standardArtBox=cardRect;
  function artPath(ctx,r,shape='rounded',radius=18){
   const {x,y,w,h}=r;const rad=num(radius,0,Math.min(w,h)/2);
+  if(shape==='filmstrip'){
+    const corner=Math.min(rad,12,h*.12,w*.08);
+    ctx.roundRect(x,y,w,h,corner);
+    // Even-odd holes form the sprocket perforations. They are part of the
+    // same path for preview, print, mask and foil rendering.
+    const rail=MNC_ARTWORK.filmRail(r),count=Math.max(3,Math.min(12,Math.round(w/72))),step=w/count;
+    const holeW=Math.min(step*.46,30),holeH=rail*.6;
+    for(let i=0;i<count;i++){
+      const hx=x+(i+.5)*step-holeW/2;
+      ctx.roundRect(hx,y+rail*.75,holeW,holeH,Math.min(3,holeH/3));
+      ctx.roundRect(hx,y+h-rail*.75-holeH,holeW,holeH,Math.min(3,holeH/3));
+    }
+    return;
+  }
   if(shape==='ellipse'){ctx.ellipse(x+w/2,y+h/2,w/2,h/2,0,0,Math.PI*2);return;}
   if(shape==='cut'){const t=rad;ctx.moveTo(x+t,y);ctx.lineTo(x+w-t,y);ctx.lineTo(x+w,y+t);ctx.lineTo(x+w,y+h-t);ctx.lineTo(x+w-t,y+h);ctx.lineTo(x+t,y+h);ctx.lineTo(x,y+h-t);ctx.lineTo(x,y+t);ctx.closePath();return;}
   if(shape==='square')radius=0;
@@ -83,17 +97,18 @@
    MNC_OUTER_BORDER.addLayer(scene,c);
    front.addHeader(scene,ctx,c,{x:54,y:128,ink,quiet:accent,standard:true});
    scene.add('art',cardRect(c),async (ctx,rect)=>{
-     const outline=standardArtPath(c,rect);
-     ctx.fillStyle=accent;ctx.fill(outline,'evenodd');
+     const outline=standardArtPath(c,rect),imageRect=MNC_ARTWORK.fitRect(c,rect),filmstrip=imageRect!==rect;
+     ctx.fillStyle=filmstrip?front.mix(base,trim,.65):accent;ctx.fill(outline,'evenodd');
      const im=MNC_ARTWORK.image(c,await imgLoad(assetURI(artById(c.sourceAssetId))));
-     if(im){ctx.save();ctx.clip(outline,'evenodd');fitCardArtwork(ctx,im,rect,c);ctx.restore();}
+     if(im){ctx.save();ctx.clip(outline,'evenodd');fitCardArtwork(ctx,im,imageRect,c);ctx.restore();}
      if(border==='none')return;
      ctx.strokeStyle=ink;ctx.lineWidth=border==='double'?7:5;
      ctx.setLineDash(border==='dashed'?[20,12]:[]);ctx.stroke(outline);
      if(border==='double'){
        ctx.lineWidth=2;ctx.strokeStyle=trim;
        const inner={x:rect.x+10,y:rect.y+10,w:Math.max(1,rect.w-20),h:Math.max(1,rect.h-20)};
-       ctx.stroke(standardArtPath({...c,artRadius:Math.max(0,(c.artRadius??24)-8)},inner));
+       if(filmstrip)ctx.strokeRect(imageRect.x,imageRect.y,imageRect.w,imageRect.h);
+       else ctx.stroke(standardArtPath({...c,artRadius:Math.max(0,(c.artRadius??24)-8)},inner));
      }
    },{adjustBox:true});
    MNC_ART_CUTOUT.addLayer(scene,c);
@@ -129,8 +144,20 @@
  };
  const ids={stdSubtype:'subtype',stdEffect:'effectText',stdShape:'artShape',stdBorder:'artBorder',stdRadius:'artRadius'};
  const dims={stdX:'x',stdY:'y',stdW:'w',stdH:'h'};
+ // The normal Card Designer art controls stay unchanged for other types.
+ const movieShape=document.createElement('option');movieShape.value='filmstrip';movieShape.textContent='Filmstrip';el('stdShape').append(movieShape);
+ const movieFlips=document.createElement('div');movieFlips.className='buttonbar';movieFlips.hidden=true;
+ const flipButtons=['artFlipX','artFlipY'].map((key,i)=>{
+   const b=document.createElement('button');b.type='button';b.textContent=i?'Flip vertically':'Flip horizontally';
+   b.onclick=()=>{const c=current();if(c?.family!=='Movie'||c.assemblyId)return;c[key]=c[key]!==true;syncControls();persist();drawStudioPreview();};
+   movieFlips.append(b);return [key,b];
+ });
+ el('c_fit').closest('.pair').after(movieFlips);
  function syncControls(){
-  const c=current();if(!c)return;
+  const c=current();if(!c){movieFlips.hidden=true;return;}
+  movieShape.hidden=c.family!=='Movie'&&c.artShape!=='filmstrip';
+  movieFlips.hidden=c.family!=='Movie'||!!c.assemblyId;
+  for(const [key,b] of flipButtons)b.setAttribute('aria-pressed',String(c[key]===true));
   for(const [id,key] of Object.entries(ids))el(id).value=c[key]??({artShape:'rounded',artBorder:'solid',artRadius:24}[key]??'');
   for(const [id,key] of Object.entries(dims))el(id).value=Math.round(windowOf(c)[key]*100);
   el('stdRadiusValue').textContent=el('stdRadius').value;

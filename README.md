@@ -1,7 +1,14 @@
 # MNC Creative Suite for GitHub Pages
 
-The v0.10.10 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
+The v0.10.11 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
 
+
+## v0.10.11 — compact Movie Scorecard and private reviews
+
+- In the film chooser or **Movie Data**, click **Import full private scores (JSON / workbook)**. Import the private MNC episode JSON or the original workbook locally. Complete reviewer records (including hidden columns) take priority over the official-only public data. The derived episode records are retained on this device and in project backups; the original workbook and private ratings are never sent to or bundled with the public site.
+- New Movie cards include compact five-cell reviewer rows, a color-coded average, the episode-specific rating unit and the date/picker directly below the title. IMDb uses /10, Rotten Tomatoes uses %, and Metacritic uses /100. Missing values are not fabricated. Numeric zeros and starred annotations remain visible; the workbook's recorded average is retained.
+- Existing cards retain their layout and manual overrides. To adopt the new geometry, use **Movie Data → Use revised Scorecard** (with undo). **Use complete database scores** clears manual score/average overrides on that card only.
+- **Movie Data → Resize critic grid** selects the full grid in Layout Designer with eight independent side and corner handles. **Adjust artwork** opens fit, crop, horizontal/vertical flip, and the optional Filmstrip frame. These changes are editable and do not modify the source image.
 
 ## v0.10.10 — Set Organizer and revised Movie Scorecard
 

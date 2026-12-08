@@ -836,7 +836,7 @@ async function chooseMovieForNewCard(initialQuery=""){
   const dialog=document.createElement('dialog');
   dialog.className='panel';dialog.style.cssText='width:min(94vw,520px);max-height:85dvh;overflow:auto;padding:16px;color:var(--text);background:var(--panel,#20252a);';
   dialog.setAttribute('aria-labelledby','moviePickerHeading');
-  dialog.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><h3 id="moviePickerHeading">Choose film</h3><button type="button" data-action="cancel" aria-label="Cancel movie creation">×</button></div><p class="muted tiny">Movie Scorecard · Step 1 of 2</p><label class="label">Search MNC films<input type="search" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="moviePickerResults" placeholder="Title, year or episode" autocomplete="off" spellcheck="false"></label><div id="moviePickerResults" role="listbox" aria-label="Matching films" style="display:grid;gap:4px;max-height:min(42dvh,340px);overflow-y:auto;overscroll-behavior:contain"></div><p class="muted tiny" role="status"></p><details class="inspector-subsection"><summary>Database options</summary><button type="button" data-action="import">Import MNC workbook / JSON</button><input type="file" accept=".xlsm,.xlsx,.json" hidden></details>';
+  dialog.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><h3 id="moviePickerHeading">Choose film</h3><button type="button" data-action="cancel" aria-label="Cancel movie creation">×</button></div><p class="muted tiny">Movie Scorecard · Step 1 of 2</p><label class="label">Search MNC films<input type="search" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="moviePickerResults" placeholder="Title, year or episode" autocomplete="off" spellcheck="false"></label><div id="moviePickerResults" role="listbox" aria-label="Matching films" style="display:grid;gap:4px;max-height:min(42dvh,340px);overflow-y:auto;overscroll-behavior:contain"></div><p class="muted tiny" role="status"></p><div class="inspector-subsection"><p class="muted tiny" data-private-status></p><button type="button" data-action="import">Import full private scores (JSON / workbook)</button><input type="file" accept=".xlsm,.xlsx,.json" hidden></div>';
   document.body.append(dialog);
   const search=dialog.querySelector('input[type=search]'),list=dialog.querySelector('[role=listbox]'),status=dialog.querySelector('[role=status]'),file=dialog.querySelector('input[type=file]');
   let lib=MNC_MOVIE_DATA.library(state),project=state,idx=[],hits=[],active=-1,rows=[];
@@ -870,6 +870,7 @@ async function chooseMovieForNewCard(initialQuery=""){
     list.scrollTop=0;highlight(hits.length?0:-1);
     status.textContent=found.total?(found.total>hits.length?'Showing '+hits.length+' of '+found.total+' films · Type to narrow':found.total+' matching films'):'No matching films';
     if(!idx.length)status.textContent='Loading films… or import your MNC workbook.';
+    dialog.querySelector('[data-private-status]').textContent=MNC_MOVIE_DATA.libraryStatus(state);
   }
   const chosen=new Promise(resolve=>{
     dialog.addEventListener('close',()=>{dialog.remove();resolve(result);},{once:true});
@@ -884,7 +885,7 @@ async function chooseMovieForNewCard(initialQuery=""){
     };
   });
   search.value=initialQuery;reindex();rebuild();dialog.showModal();search.focus();search.select();
-  MNC_MOVIE_DATA.refreshPublic().then(()=>{if(dialog.isConnected&&state===project){lib=MNC_MOVIE_DATA.library(state);reindex();rebuild();}}).catch(()=>{if(dialog.isConnected&&!idx.length)status.textContent='Public database unavailable. Import your workbook under Database options.';});
+  MNC_MOVIE_DATA.refreshPublic().then(()=>{if(dialog.isConnected&&state===project){lib=MNC_MOVIE_DATA.library(state);reindex();rebuild();}}).catch(()=>{if(dialog.isConnected&&!idx.length)status.textContent='Public database unavailable. Import your private episode JSON or workbook.';});
   return chosen;
 }
 
@@ -931,7 +932,7 @@ function cardDraft(assetId,family='Character',profile,{designId,characterSubtype
   applyStartingDesign(card,profile?.id,designId);
   if(family==='Movie'&&!designId){
     if(!MNC_MOVIE_DATA.active(card)||MNC_MOVIE_DATA.design(card)?.variant!=='scorecard')MNC_MOVIE_DATA.applyPreset(card,'scorecard',{movieEpisodeLibrary:{episodes:[]}});
-    else if(MNC_MOVIE_DATA.design(card)?.scorecardRevision!==2)MNC_MOVIE_DATA.upgradeScorecard(card);
+    else if(MNC_MOVIE_DATA.design(card)?.scorecardRevision!==3)MNC_MOVIE_DATA.upgradeScorecard(card);
   }
   if(characterSubtype){card.characterSubtype=characterSubtype;card.subtype=characterSubtype;}
   if(asset?.id===game.ashArt.id){
@@ -1073,7 +1074,7 @@ function refreshStudio(){
   for(const id of ['cloneCard','saveCardPNG','openCardView','cardEditLayout','cardOpenFoil'])$(id).disabled=!c;
   pane.hidden=$('cardPreview').hidden=!c;
   const moviePanel=$('movieDataCardPanel');
-  if(moviePanel){moviePanel.hidden=c?.family!=='Movie';if(c?.family==='Movie')MNC_MOVIE_DATA.renderPanel($('movieDataCardBody'),c,{mutate:fn=>{fn(c);persist();refreshStudio();},refresh:()=>refreshStudio(),openLayout:()=>{tab('layoutDesigner');window.MNC_openMovieData?.();}});}
+  if(moviePanel){moviePanel.hidden=c?.family!=='Movie';if(c?.family==='Movie')MNC_MOVIE_DATA.renderPanel($('movieDataCardBody'),c,{mutate:fn=>{fn(c);persist();refreshStudio();},refresh:()=>refreshStudio(),openLayout:()=>{tab('layoutDesigner');window.MNC_openMovieData?.();},openLayer:id=>{tab('layoutDesigner');window.MNC_openMovieLayer?.(id);}});}
   $('cardPreviewEmpty').hidden=!!c;
   renderCardList();
   setPreviewTitle(c);

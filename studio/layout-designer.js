@@ -11,7 +11,7 @@
   const json=value=>JSON.stringify(value);
   const defaultHint='Drag to move. Double-click text to edit.';
   let activeId='',selected='art',layers=[],listSignature='',drag=null,requested=0,queued=false;
-  let mode='properties',lockRatio=true,lockArtRatio=false;
+  let mode='properties',lockRatio=true,lockArtRatio=false,lockMovieGridRatio=false;
   let typeDraft=null;
   let assemblyView=false, assemblyGroupId='', assemblyRow=null;
   const editingSharedFooter=()=>typeDraft?.kind==='footer';
@@ -366,9 +366,10 @@
     const foot=node('div',null,'ld-geometry-foot');
     const lock=node('label','Lock resize ratio','toggle'), check=node('input');
     check.type='checkbox';
-    check.checked=layer.id==='art'?lockArtRatio:lockRatio;
+    check.checked=layer.id==='art'?lockArtRatio:layer.id==='movieMembers'?lockMovieGridRatio:lockRatio;
     check.onchange=()=>{
       if(layer.id==='art')lockArtRatio=check.checked;
+      else if(layer.id==='movieMembers')lockMovieGridRatio=check.checked;
       else lockRatio=check.checked;
     };
     lock.prepend(check);
@@ -562,6 +563,11 @@
     input(host,'Source image',card.sourceAssetId||'',setCardArtwork,{choices:assetChoices()});
     if(MNC_ASSEMBLY.groupFor(state,card))host.append(node('p','Source and crop apply to every linked piece; window geometry is local.','ld-muted'));
     input(host,'Fit',card.fit||'cover',(c,value)=>setCardCrop(c,{fit:value}),{choices:[['cover','Cover'],['contain','Contain']]});
+    if(card.family==='Movie'&&!MNC_ASSEMBLY.groupFor(state,card)){
+      const flips=pair(host);
+      input(flips,'Flip horizontally',card.artFlipX===true,(c,v)=>{c.artFlipX=v;},{type:'checkbox'});
+      input(flips,'Flip vertically',card.artFlipY===true,(c,v)=>{c.artFlipY=v;},{type:'checkbox'});
+    }
     input(host,'Crop zoom',card.zoom??1,(c,value)=>setCardCrop(c,{zoom:value||1}),{type:'number',min:.2,max:6,step:.01});
     const axes=pair(host);
     for(const [key,label] of [['panX','Pan X'],['panY','Pan Y']]){
@@ -569,7 +575,7 @@
     }
     if(card.template==='Standard'||game.isGameCard(card)&&card.template!=='Game Full Art'){
       input(host,'Window shape',card.artShape||'rounded',(c,value)=>{c.artShape=value;c.artShapeId='';},
-        {choices:[['rounded','Rounded'],['square','Square'],['cut','Cut corners'],['ellipse','Ellipse'],...(game.isGameCard(card)?[['marquee','Marquee']]:[])]});
+        {choices:[['rounded','Rounded'],['square','Square'],['cut','Cut corners'],['ellipse','Ellipse'],...(card.family==='Movie'||card.artShape==='filmstrip'?[['filmstrip','Filmstrip']]:[]),...(game.isGameCard(card)?[['marquee','Marquee']]:[])]});
       input(host,'Window border',card.artBorder||'solid',(c,value)=>{c.artBorder=value;},
         {choices:[['none','None'],['solid','Single line'],['double','Double line'],['dashed','Dashed']]});
       if(state.cardShapes.length)input(host,'Saved artwork outline',card.artShapeId||'',(c,value)=>{c.artShapeId=value;},
@@ -1215,6 +1221,7 @@
     if(def.id==='movieAwards')host.append(node('p','One award per line. Jupie and Cult Classic entries receive their own vector symbols.','ld-muted'));
     const show=fields('Display');
     input(show,'Show this block',d.visible.includes(def.id),(c,v)=>m.editDesign(c,x=>{x.visible=m.definitions.filter(a=>a.id===def.id?v:x.visible.includes(a.id)).map(a=>a.id);}),{type:'checkbox',refresh:true});
+    if(def.id==='movieMembers')show.append(node('p','Drag any side or corner handle to resize the complete reviewer grid. Rows fit inside the box; external scores are a separate layer.','ld-muted'));
     if(def.id==='movieMembers')input(show,'Ratings display',d.memberMode,(c,v)=>m.editDesign(c,x=>{x.memberMode=v;}),{choices:[['segments','Five-cell filmstrip'],['bars','Continuous rating bars'],['table','Compact scores']],refresh:true});
     typography(fields('Typography'),card,{key:def.id,size:def.size,color:palette(card).ink},true);
     if(def.id==='movieScoreGrid')show.append(node('p','The score cells remain centered internally; use geometry to move and resize the grid.','ld-muted'));
@@ -1252,7 +1259,7 @@
       $('ldLayerTitle').textContent='Movie Data';
       for(const id of ['ldFillTab','ldMaskTab','ldEffectsTab'])$(id).hidden=true;
       $('ldPropertiesTab').hidden=false;$('ldPropertiesTab').setAttribute('aria-pressed','true');
-      MNC_MOVIE_DATA.renderPanel(inspector,card,{mutate:fn=>change(fn,{sync:true}),refresh:()=>renderInspector(),preview:!!typeDraft,openLayer:id=>editLayer(id,{scroll:true})});return;
+      MNC_MOVIE_DATA.renderPanel(inspector,card,{mutate:fn=>change(fn,{sync:true}),refresh:()=>repaint(true),preview:!!typeDraft,openLayer:id=>editLayer(id,{scroll:true})});return;
     }
     if(!layer||!card)return;
     if(!typeDraft){const host=node('div');inspector.append(host);window.MNC_ASSEMBLY_UI?.editLinks(host,card,layer,()=>{repaint(true);});}
@@ -1408,7 +1415,7 @@
       event.pointerType==='touch'?Math.hypot(clientX,clientY)<5:Math.hypot(dx,dy)<3;
     if(!drag.changed&&nearStart)return;
     const {layer,handle,card}=drag;
-    const ratio=layer.id==='art'?lockArtRatio:lockRatio;
+    const ratio=layer.id==='art'?lockArtRatio:layer.id==='movieMembers'?lockMovieGridRatio:lockRatio;
     const delta=handle?resize(layer,handle,dx,dy,ratio!==!!event.shiftKey):
       {x:layer.rect.x+dx,y:layer.rect.y+dy};
     drag.changed=true;
@@ -1676,6 +1683,7 @@
   }
   $('ldArtQuick').onclick=()=>editLayer('art',{scroll:true});
   window.MNC_openMovieData=()=>{if(current()?.family!=='Movie'||editingSharedFooter())return;movieOverview=true;mode='properties';showPane('edit');renderInspector();};
+  window.MNC_openMovieLayer=id=>{if(current()?.family!=='Movie'||editingSharedFooter()||!['movieMembers','art'].includes(id))return;if(id==='movieMembers'){showPane('canvas');select(id,{scroll:true});revealZoomedLayer();}else editLayer(id,{scroll:true});repaint(true);};
   $('ldMovieDataQuick').onclick=window.MNC_openMovieData;
   $('ldFooterQuick').onclick=()=>{
     const id=footerParts.includes(selected)?selected:layers.some(layer=>layer.id==='setBadge')?'setBadge':footerParts.find(key=>layers.some(layer=>layer.id===key));
