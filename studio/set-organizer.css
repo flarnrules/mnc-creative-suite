@@ -65,3 +65,5 @@
 }
 
 .release-design-dialog{width:min(580px,calc(100vw - 32px));max-height:90vh;overflow:auto}.release-design-dialog .label{margin:6px 0}.release-design-dialog .buttonbar{flex-wrap:wrap}.release-design-dialog .toggle{margin:8px 0}.so-picker .field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}.so-picker .so-picker-results>button:not(.so-picker-row){display:block;width:100%;text-align:left;margin:3px 0}
+
+.release-design-dialog .toggle{display:flex;justify-content:flex-start;align-items:flex-start;gap:9px;line-height:1.4}.release-design-dialog .toggle input{width:auto;flex:0 0 auto;margin-top:3px}.release-design-dialog h3{font-size:19px;margin:0 0 8px}

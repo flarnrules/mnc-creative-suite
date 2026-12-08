@@ -282,10 +282,19 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
       if(data.season)c.episodeSeason=data.season;
       if(data.date)c.episodeDate=data.date;
       c.slotEpisodeSource=copy(data);
-      if(c.family==='Movie'&&record){
+      if(c.family==='Movie'){
         const old=c.movieData?.source;
-        const keep=old?.reviewerCoverage==='all'&&record.reviewerCoverage!=='all'&&old.episode===record.episode;
-        c.movieData={version:1,source:copy(keep?{...record,...old}:record),sourceName,overrides:copy(c.movieData?.overrides||{})};
+        const same=!!old&&normalizedFilm(old.film)===normalizedFilm(data.film)&&(!data.episode||!old.episode||str(old.episode)===data.episode);
+        const keep=same&&old.reviewerCoverage==='all'&&record?.reviewerCoverage!=='all';
+        const snapshot=copy(record?(keep?{...record,...old}:record):same?old:{reviewerCoverage:'unknown'});
+        const identity=['film','year','episode','season','picker','date'];
+        for(const k of identity)if(data[k])snapshot[k]=data[k];
+        const overrides=copy(c.movieData?.overrides||{});
+        // Slot identity owns these fields. Reviewer/visual edits remain
+        // intact for the same film, while a different film gets its own data.
+        for(const k of identity)delete overrides[k];
+        if(old&&!same)for(const k of ['memberRatings','mncAverage','groupAverage','totalUnits','imdb','rtCritics','rtAudience','metacritic','metaUser','criticBenchmark','director','producer','writer','cast','awards','ratingUnit'])delete overrides[k];
+        c.movieData={version:1,source:snapshot,sourceName,overrides};
       }
       const group=globalThis.MNC_ASSEMBLY?.groupFor(p,c);
       if(group?.kind==='mega'){
