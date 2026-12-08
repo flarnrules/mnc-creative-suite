@@ -378,10 +378,10 @@
     const foot=node('div',null,'ld-geometry-foot');
     const lock=node('label','Lock resize ratio','toggle'), check=node('input');
     check.type='checkbox';
-    check.checked=layer.id==='art'?lockArtRatio:['movieMembers','seasonGrid'].includes(layer.id)?lockMovieGridRatio:lockRatio;
+    check.checked=layer.id==='art'?lockArtRatio:['movieMembers','movieEpisode','seasonGrid'].includes(layer.id)?lockMovieGridRatio:lockRatio;
     check.onchange=()=>{
       if(layer.id==='art')lockArtRatio=check.checked;
-      else if(['movieMembers','seasonGrid'].includes(layer.id))lockMovieGridRatio=check.checked;
+      else if(['movieMembers','movieEpisode','seasonGrid'].includes(layer.id))lockMovieGridRatio=check.checked;
       else lockRatio=check.checked;
     };
     lock.prepend(check);
@@ -576,6 +576,7 @@
     if(MNC_ASSEMBLY.groupFor(state,card))host.append(node('p','Source and crop apply to every linked piece; window geometry is local.','ld-muted'));
     input(host,'Fit',card.fit||'cover',(c,value)=>setCardCrop(c,{fit:value}),{choices:[['cover','Cover'],['contain','Contain']]});
     if(card.family==='Movie'&&!MNC_ASSEMBLY.groupFor(state,card)){
+      host.append(node('p','Crop and pan move the image inside the window without moving the frame.','ld-muted'));
       const flips=pair(host);
       input(flips,'Flip horizontally',card.artFlipX===true,(c,v)=>{c.artFlipX=v;},{type:'checkbox'});
       input(flips,'Flip vertically',card.artFlipY===true,(c,v)=>{c.artFlipY=v;},{type:'checkbox'});
@@ -583,7 +584,12 @@
     input(host,'Crop zoom',card.zoom??1,(c,value)=>setCardCrop(c,{zoom:value||1}),{type:'number',min:.2,max:6,step:.01});
     const axes=pair(host);
     for(const [key,label] of [['panX','Pan X'],['panY','Pan Y']]){
-      input(axes,label,card[key]??0,(c,value)=>setCardCrop(c,{[key]:value||0}),{type:'number',min:-1,max:1,step:.01});
+      input(axes,label,card[key]??0,(c,value)=>setCardCrop(c,{[key]:value||0}),{type:'number',min:-1,max:1,step:.01,live:card.family==='Movie'});
+    }
+    if(card.family==='Movie'){
+      for(const [key,label,min,max,step] of [['zoom','Image zoom',.2,6,.02],['panX','Move left / right',-1,1,.01],['panY','Move up / down',-1,1,.01]])
+        input(host,label,card[key]??(key==='zoom'?1:0),(c,v)=>setCardCrop(c,{[key]:v}),{type:'range',min,max,step,live:true});
+      action(host,'Reset image crop',()=>change(c=>{setCardCrop(c,{zoom:1,panX:0,panY:0});delete c.movieFreePan;},{sync:true}));
     }
     if(card.template==='Standard'||game.isGameCard(card)&&card.template!=='Game Full Art'){
       input(host,'Window shape',card.artShape||'rounded',(c,value)=>{c.artShape=value;c.artShapeId='';},
@@ -975,7 +981,7 @@
     if(t.badgeMode==='legacy')input(rarity,'Rarity size (px)',t.raritySize,(c,v)=>patch(c,'raritySize',v===''?24:v),{type:'number',min:0,max:100});
     input(rarity,'Rarity color',t.rarityColor||'#f1ecde',(c,v)=>patch(c,'rarityColor',v),{type:'color',live:true});
     action(rarity,'Automatic contrast',()=>change(c=>patch(c,'rarityColor',''),{sync:true}));
-    if(typeDraft?.kind==='footer')input(rarity,'Preview rarity',card.rarity,(c,v)=>{c.rarity=v;},{choices:['Common','Uncommon','Rare','Double Rare','Ultra Rare','Hyper Mega Rare'].map(v=>[v,v]),refresh:true});
+    if(typeDraft?.kind==='footer')input(rarity,'Preview rarity',card.rarity,(c,v)=>{c.rarity=v;},{choices:['Common','Uncommon','Rare','Double Rare','Ultra Rare','Hyper Mega Rare','Secret Rare'].map(v=>[v,v]),refresh:true});
   }
   const badgeElements=['setBadge','badgeRarity','badgeIcon','badgeCode','badgeNumber','footerBacking','footerRarity'];
   const dedicatedFooter=(layer,card)=>badgeElements.includes(layer.id)||layer.id==='setIcon'&&front.hasAlignedFooter(card);
@@ -1002,6 +1008,7 @@
   }
   function numberContent(card){
     const host=fields(typeDraft?'Preview number (not saved to cards)':'Content · this card');
+    if(!typeDraft&&card.slotCopy?.number){host.append(node('p',card.slotCopy.number+'/'+card.slotCopy.baseTarget+' · assigned by Set Organizer. Change the slot to change the number.','ld-muted'));return;}
     input(host,'Collector number',card.collectorNumber||'',(c,value,control)=>{
       const meta=MNC_CARD_METADATA,promo=meta.isPromo(c,collectionFor(c))&&c.classification!=='Secret';
       const raw=value.trim(),total=state.setPlan?.target||100,n=meta.promoNumber(raw,total);
@@ -1017,15 +1024,22 @@
   function rarityContent(card){
     const host=fields(typeDraft?'Preview rarity (not saved to cards)':'Content · rarity'),row=node('div');
     row.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px';
-    const choices=['Common','Uncommon','Rare','Double Rare','Ultra Rare','Hyper Mega Rare'];
-    for(const name of choices){
+    const assigned=!typeDraft&&!!state.setOrganizerProduction&&!!card.slotCopy?.number;
+    const choices=['Common','Uncommon','Rare','Double Rare','Ultra Rare','Hyper Mega Rare','Secret Rare'];
+    if(assigned)host.append(node('p',card.rarity+' · from assigned slot '+card.slotCopy.number,'ld-muted'));
+    for(const name of assigned?[]:choices){
       const btn=action(row,name,()=>change(c=>{if(typeDraft)c.rarity=name;else editCardFields(c,{rarity:name});},{sync:true}));
       btn.setAttribute('aria-pressed',String(card.rarity===name));btn.style.cssText='display:flex;align-items:center;gap:5px;text-align:left;font-size:12px;padding:6px';
       const cv=node('canvas');cv.width=cv.height=40;cv.style.cssText='width:24px;height:24px;flex:none';
       front.drawRarity(cv.getContext('2d'),front.rarityKind(name),20,20,30,'#eee8d5');btn.prepend(cv);
     }
     host.append(row);
-    input(host,'Rarity',card.rarity||'Unassigned',(c,v)=>{if(typeDraft)c.rarity=v;else editCardFields(c,{rarity:v});},{choices:['Unassigned',...choices,'Special'].map(v=>[v,v]),refresh:true});
+    if(!assigned)input(host,'Rarity',card.rarity||'Unassigned',(c,v)=>{if(typeDraft)c.rarity=v;else editCardFields(c,{rarity:v});},{choices:['Unassigned',...choices,'Special'].map(v=>[v,v]),refresh:true});
+    if(card.rarity==='Secret Rare'){
+      input(host,'Custom glyph for this card (optional)',card.secretRarityGlyph||'',(c,v)=>{c.secretRarityGlyph=String(v||'').slice(0,32);},{placeholder:'Use Secret Rare default',refresh:true});
+      action(host,'Edit Secret Rare symbol default',()=>window.MNC_openSecretRarityEditor?.());
+      action(host,'Follow Secret Rare default',()=>change(c=>delete c.secretRarityGlyph,{sync:true}));
+    }
   }
   function badgeIconContent(card){
     const symbols=MNC_SYMBOLS,shared=editingSharedFooter(),host=fields(shared?'Content · default set symbol':'Content · set symbol');
@@ -1233,7 +1247,19 @@
     if(def.id==='movieAwards')host.append(node('p','One award per line. Jupie and Cult Classic entries receive their own vector symbols.','ld-muted'));
     const show=fields('Display');
     input(show,'Show this block',d.visible.includes(def.id),(c,v)=>m.editDesign(c,x=>{x.visible=m.definitions.filter(a=>a.id===def.id?v:x.visible.includes(a.id)).map(a=>a.id);}),{type:'checkbox',refresh:true});
-    if(def.id==='movieMembers')show.append(node('p','Drag any side or corner handle to resize the complete reviewer grid. Rows fit inside the box; external scores are a separate layer.','ld-muted'));
+    if(def.id==='movieEpisode'&&d.variant==='scorecard'){
+      const spacing=fields('Episode strip height');
+      input(spacing,'Height (px, auto reflow)',d.scorecardLayout.episodeHeight,(c,v)=>m.setScorecardLayout(c,{episodeHeight:v}),{type:'range',min:26,max:180,step:1,live:true});
+      spacing.append(node('p','Increase the episode strip to enlarge the two lines; automatically positioned score blocks follow it.','ld-muted'));
+    }
+    if(def.id==='movieMembers'){
+      show.append(node('p','Drag any side or corner handle to resize the reviewer grid. Score cells grow with the grid; external scores stay separate.','ld-muted'));
+      if(d.variant==='scorecard'){
+        const sizing=fields('Critic cell sizing');
+        for(const [key,label,min,max,step] of [['gridWidth','Grid width (%)',65,100,1],['cellGap','Column gap (px)',0,12,.5],['cellFill','Cell height / row',.4,.98,.01]])
+          input(sizing,label,d.scorecardLayout[key],(c,v)=>m.setScorecardLayout(c,{[key]:v}),{type:'range',min,max,step,live:true});
+      }
+    }
     if(def.id==='movieMembers')input(show,'Ratings display',d.memberMode,(c,v)=>m.editDesign(c,x=>{x.memberMode=v;}),{choices:[['segments','Five-cell filmstrip'],['bars','Continuous rating bars'],['table','Compact scores']],refresh:true});
     typography(fields('Typography'),card,{key:def.id,size:def.size,color:palette(card).ink},true);
     if(def.id==='movieScoreGrid')show.append(node('p','The score cells remain centered internally; use geometry to move and resize the grid.','ld-muted'));
@@ -1472,7 +1498,7 @@
       event.pointerType==='touch'?Math.hypot(clientX,clientY)<5:Math.hypot(dx,dy)<3;
     if(!drag.changed&&nearStart)return;
     const {layer,handle,card}=drag;
-    const ratio=layer.id==='art'?lockArtRatio:['movieMembers','seasonGrid'].includes(layer.id)?lockMovieGridRatio:lockRatio;
+    const ratio=layer.id==='art'?lockArtRatio:['movieMembers','movieEpisode','seasonGrid'].includes(layer.id)?lockMovieGridRatio:lockRatio;
     const delta=handle?resize(layer,handle,dx,dy,ratio!==!!event.shiftKey):
       {x:layer.rect.x+dx,y:layer.rect.y+dy};
     drag.changed=true;
@@ -1713,6 +1739,9 @@
       $('sharedFooterStatus').textContent='Footer default saved. Linked layouts updated; independent cards unchanged.';
       return;
     }
+    if(window.MNC_openBulkDesign){
+      window.MNC_openBulkDesign({source:card,group:id,saveDefault:true,scope:'all',onApplied:()=>{histories.delete(card.id);typeDraft=null;window.MNC_finishTypeStarter(id);}});return;
+    }
     if(!captureTypeDesign(card,id))return;
     histories.delete(card.id);
     typeDraft=null;
@@ -1741,7 +1770,7 @@
   }
   $('ldArtQuick').onclick=()=>editLayer('art',{scroll:true});
   window.MNC_openMovieData=()=>{if(current()?.family!=='Movie'||editingSharedFooter())return;movieOverview=true;mode='properties';showPane('edit');renderInspector();};
-  window.MNC_openMovieLayer=id=>{if(current()?.family!=='Movie'||editingSharedFooter()||!['movieMembers','art'].includes(id))return;if(id==='movieMembers'){showPane('canvas');select(id,{scroll:true});revealZoomedLayer();}else editLayer(id,{scroll:true});repaint(true);};
+  window.MNC_openMovieLayer=id=>{if(current()?.family!=='Movie'||editingSharedFooter()||!['movieMembers','movieEpisode','art'].includes(id))return;if(id==='movieMembers'){showPane('canvas');select(id,{scroll:true});revealZoomedLayer();}else editLayer(id,{scroll:true});repaint(true);};
   $('ldMovieDataQuick').onclick=window.MNC_openMovieData;
   $('ldSeasonDataQuick').onclick=()=>{if(current()?.family!=='Season')return;movieOverview=false;seasonOverview=true;mode='properties';showPane('edit');renderInspector();};
   window.MNC_openSeasonGrid=()=>{if(current()?.family!=='Season')return;showPane('canvas');select('seasonGrid',{scroll:true});repaint(true);};
@@ -1845,6 +1874,12 @@
   }
   $('ldAssignment').onchange=syncAssignment;
   $('ldSave').onclick=openSaveDialog;
+  const bulkButton=node('button','Apply design…');bulkButton.type='button';
+  bulkButton.onclick=()=>window.MNC_openBulkDesign?.({source:current(),group:typeDraft?.id||MNC_TYPE_DESIGN.idFor(current()),scope:'assigned',layer:selected,part:editingSharedFooter()?'footer':undefined});
+  $('ldTypeDefault').after(bulkButton);
+  const scopedDraftButton=node('button','Apply to assigned…');scopedDraftButton.type='button';
+  scopedDraftButton.onclick=()=>window.MNC_openBulkDesign?.({source:current(),group:typeDraft?.id||'all',scope:'assigned',layer:selected,part:editingSharedFooter()?'footer':undefined});
+  $('ldCommitType').after(scopedDraftButton);
   $('ldTypeDefault').onclick=()=>{
     const card=current(),id=card&&MNC_TYPE_DESIGN.idFor(card);
     if(id&&!typeDraft)window.MNC_useCardAsTypeStarter(card,id);

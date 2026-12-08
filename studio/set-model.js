@@ -21,6 +21,8 @@ globalThis.MNC_SET_PLAN = (() => {
     {id:'jupie',name:'Jupie awards',family:'Jupie Award',target:0,glyph:'🏆',choices:['🏆','★','🏅']}
   ];
   const auxiliaries = [
+    {id:'character',name:'All Characters',family:'Character',glyph:'♟',choices:['♟','⚔','✦']},
+    {id:'rarity-secret',name:'Secret Rare symbol',glyph:'✦',choices:['✦','✧','✶','★','◆','☄','✷']},
     {id:'creature',name:'Creature category',glyph:'◉',choices:['◉','👁'],builtin:'creature'},
     {id:'collection',name:'LX26 set mark',glyph:'🍸',choices:['🍸','✦']},
     {id:'telescope',name:'Telescope mark',glyph:'🔭',choices:['🔭']}
@@ -54,7 +56,7 @@ globalThis.MNC_SET_PLAN = (() => {
 
   function matching(cards,name,group,collections) {
     const expected=key(name),accepted=new Set([expected,...(aliases[expected]||[])]);
-    const found=cards.filter(card=>eligible(card,collections?.[card.collectionId])&&groupFor(card)===group&&accepted.has(key(card.title)));
+    const found=cards.filter(card=>!card.slotCopy&&eligible(card,collections?.[card.collectionId])&&groupFor(card)===group&&accepted.has(key(card.title)));
     return found.length===1?found[0]:null;
   }
 

@@ -1,7 +1,7 @@
 'use strict';
 
 globalThis.MNC_TYPE_DESIGN = (() => {
-  const profiles=()=>[...MNC_SET_PLAN.definitions,MNC_SET_PLAN.profile('creature')];
+  const profiles=()=>[MNC_SET_PLAN.profile('character'),MNC_SET_PLAN.profile('creature'),...MNC_SET_PLAN.definitions];
   const idFor=card=>MNC_SET_PLAN.profileFor(card);
   const copy=value=>JSON.parse(JSON.stringify(value));
   const matchKeys=['matchLayout','matchOrder','matchLabels','matchIcons','matchNames','matchStyle','matchColor','matchOpacity','matchGap','matchIcon','matchIconX','matchIconY','winLabel','lossLabel'];
@@ -62,11 +62,12 @@ globalThis.MNC_TYPE_DESIGN = (() => {
   }
 
   function matching(card,id) {
-    return !!id&&(idFor(card)===id||id==='creature'&&card.family==='Character'&&MNC_GAME.categoryFor(card.characterCategory)?.id==='creature');
+    return !!id&&(idFor(card)===id||id==='character'&&card.family==='Character'||id==='creature'&&card.family==='Character'&&MNC_GAME.categoryFor(card.characterCategory)?.id==='creature');
   }
 
   function chain(project,card) {
     const result=[],id=idFor(card);
+    if(card.family==='Character')result.push(project.typeDesigns?.profiles?.character);
     if(card.family==='Character'&&MNC_GAME.categoryFor(card.characterCategory)?.id==='creature')result.push(project.typeDesigns?.profiles?.creature);
     if(id!=='creature')result.push(project.typeDesigns?.profiles?.[id]);
     return result.filter(Boolean);

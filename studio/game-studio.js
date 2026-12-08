@@ -110,12 +110,19 @@
     const field=$('cardCollectionCode');
     field.value=c.collectionCode||'';
     field.placeholder=code||'From collection';
-    const total=promo?state.setPlan.target:state.setTotals?.[c.set]??collection?.regularTarget;
+    const total=promo?(c.slotCopy?.baseTarget||state.setOrganizerProduction?.baseTarget||state.setPlan.target):state.setTotals?.[c.set]??collection?.regularTarget;
     $('collectionCodeStatus').textContent=metadata.collectionLine(promo?{...c,edition:state.setPlan.edition}:c,collection,total);
     $('customCollectionFields').hidden=promo;
     $('jumpNumberPlan').hidden=!promo;
     $('setTotal').value=total??'';
     $('collectorNumber').placeholder=base?'TBD':'';
+    const assigned=Number.isInteger(c.slotCopy?.number)&&c.slotCopy.number>0;
+    $('collectorNumber').readOnly=assigned;
+    if(assigned){
+      $('collectorNumber').value=c.slotCopy.number+'/'+c.slotCopy.baseTarget;
+      $('cardNumberStatus').textContent='Assigned in Set Organizer · slot identity follows the roster.';
+      $('cardNumberStatus').classList.remove('mnc-error');return;
+    }
     const raw=String(c.collectorNumber??'').trim(), number=metadata.promoNumber(raw,total);
     const collision=base&&number&&state.cards.some(other=>other!==c&&!other.catalogUnlisted&&
       other.classification!=='Secret'&&metadata.isPromo(other,collectionFor(other))&&metadata.promoNumber(other.collectorNumber,total)===number);

@@ -69,7 +69,8 @@ globalThis.MNC_CARD_METADATA = (() => {
     const target=total||promoTotal;
     const slot=promo&&base?promoNumber(card.collectorNumber,target):0;
     const assigned=String(card.collectorNumber??'').trim();
-    const number=promo&&base?(slot?printNumber(slot):'TBD')+'/'+target:
+    const assignedSlot=card.slotCopy&&Number.isInteger(card.slotCopy.number)&&card.slotCopy.number>0;
+    const number=assignedSlot?String(card.slotCopy.number)+'/'+(card.slotCopy.baseTarget||promoTotal):promo&&base?(slot?printNumber(slot):'TBD')+'/'+target:
       assigned&&base&&total?assigned+'/'+total:assigned;
     const rawEdition=String(card.edition||collection?.edition||'').trim();
     const edition=promo&&!/^\d+$/.test(rawEdition)?'01':rawEdition;
@@ -111,10 +112,11 @@ globalThis.MNC_CARD_METADATA = (() => {
   }
 
   function numberPlan(cards,collections,project) {
-    const target=project?.setPlan?.target||promoTotal;
+    const target=project?.setOrganizerProduction?.baseTarget||project?.setPlan?.target||promoTotal;
     const numbered=new Map(), unnumbered=[], invalid=[];
     for(const card of cards){
       if(card.catalogUnlisted||card.classification==='Secret'||!isPromo(card,collections?.[card.collectionId]))continue;
+      if(project?.setOrganizerProduction&&(!card.slotCopy||!Object.values(project.setOrganizerProduction.links).includes(card.id)))continue;
       const number=promoNumber(card.collectorNumber,target);
       if(number){
         if(!numbered.has(number))numbered.set(number,[]);

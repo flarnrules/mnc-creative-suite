@@ -727,6 +727,16 @@ globalThis.MNC_FRONT = (() => {
     }
     ctx.restore();
   }
+  async function drawCardRarity(ctx,card,x,y,size,color){
+    const kind=rarityKind(card.rarity);
+    if(kind!=='secret')return drawRarity(ctx,kind,x,y,size,color);
+    const id='rarity-secret';
+    let symbol=MNC_SYMBOLS.profileSymbol(state,id);
+    if(card.secretRarityGlyph)symbol=MNC_SYMBOLS.normalize({...symbol,source:'text',assetId:'',glyph:card.secretRarityGlyph},id);
+    if(JSON.stringify(symbol)===JSON.stringify(MNC_SYMBOLS.defaults(id)))
+      return drawRarity(ctx,kind,x,y,size,color);
+    return MNC_SYMBOLS.drawBadge(ctx,symbol,x,y,size,color,id);
+  }
   function addFooterBacking(scene,c){
     const layout=values(c);if(!hasAlignedFooter(c,layout))return false;
     const t=footerTreatment(layout.footerTreatment),top=autoFooter(c,layout)?footerBand(c,layout).y-8:916,base={x:0,y:top,w:CW,h:CH-top};
@@ -740,11 +750,11 @@ globalThis.MNC_FRONT = (() => {
   function addRarity(scene,ctx,c,layout,ink){
     const t=footerTreatment(layout.footerTreatment),kind=rarityKind(c.rarity),right=t.rarityPosition==='right'||t.rarityPosition==='auto'&&layout.footerPosition==='center';
     const width=t.raritySize,base={x:right?708-width:(CW-width)/2,y:1020-t.raritySize,w:width,h:t.raritySize};
-    scene.add('footerRarity',base,(paint,rect)=>{
+    scene.add('footerRarity',base,async(paint,rect)=>{
       const color=t.rarityColor||footerInk(ctx,rect,ink).ink;
       MNC_LAYOUT.transform(paint,base,rect);
       const count=typeof kind==='number'?kind:1;
-      drawRarity(paint,kind,base.x+base.w/2,base.y+base.h/2,t.raritySize,color);
+      await drawCardRarity(paint,c,base.x+base.w/2,base.y+base.h/2,t.raritySize,color);
     },{adjustBox:true,empty:!kind||!t.rarityVisible||!t.raritySize,foilText:true});
   }
   const badgeActive=layout=>layout.footerTreatment?.badgeMode==='badge';
@@ -780,13 +790,13 @@ globalThis.MNC_FRONT = (() => {
       }
     },{hit:'edge',adjustBox:true});
     const kind=rarityKind(c.rarity);
-    scene.add('badgeRarity',boxes.badgeRarity,(paint,rect)=>drawRarity(paint,kind,rect.x+rect.w/2,rect.y+rect.h/2,Math.min(rect.w,rect.h),color(rect,ink,t.rarityColor)),{adjustBox:true,empty:!kind||!t.rarityVisible||!t.badgeRaritySize,foilText:true});
+    scene.add('badgeRarity',boxes.badgeRarity,(paint,rect)=>drawCardRarity(paint,c,rect.x+rect.w/2,rect.y+rect.h/2,Math.min(rect.w,rect.h),color(rect,ink,t.rarityColor)),{adjustBox:true,empty:!kind||!t.rarityVisible||!t.badgeRaritySize,foilText:true});
     const mark=collectionMark(c);
     scene.add('badgeIcon',boxes.badgeIcon,async(paint,rect)=>{
       await MNC_SYMBOLS.drawBadge(paint,mark.symbol,rect.x+rect.w/2,rect.y+rect.h/2,Math.min(rect.w,rect.h),color(rect,glyphColor,mark.symbol.color),mark.id);
     },{adjustBox:true,empty:!t.badgeIconSize||mark.symbol.source==='hidden'});
     const code=layout.printCollectionCode===false?'':parts.code||'';
-    const number=layout.numberFormat==='number'?parts.number.split('/')[0]:parts.number;
+    const number=layout.numberFormat==='number'&&!c.slotCopy?.number?parts.number.split('/')[0]:parts.number;
     for(const [id,key,value,size] of [['badgeCode','edition',code,t.badgeCodeSize],['badgeNumber','number',number,t.badgeNumberSize]]){
       const spec=style(c,key,{size,weight:700,family:id==='badgeCode'?'system-ui':'Georgia, serif',color:ink,align:'center'});
       const alignment=id==='badgeNumber'?t.badgeNumberAlign:t.badgeCodeAlign;
@@ -823,7 +833,7 @@ globalThis.MNC_FRONT = (() => {
     },{adjustBox:true,empty:!symbol.w||mark.symbol.source==='hidden'});
 
     const abbrev=[layout.printCollectionCode===false?'':parts.code,layout.printEdition===false?'':parts.edition].filter(Boolean).join(' · ');
-    const number=layout.numberFormat==='number'?parts.number.split('/')[0]:
+    const number=layout.numberFormat==='number'&&!c.slotCopy?.number?parts.number.split('/')[0]:
       (layout.numberFormat==='label'&&parts.number?'CARD ':'')+parts.number;
     for(const [id,key,value,options] of [
       ['footer','edition',abbrev,{size:character?characterCorner.codeSize:cornerFooter.codeSize,family:'system-ui',align:character?'left':'right'}],
@@ -860,7 +870,7 @@ globalThis.MNC_FRONT = (() => {
   function addCollection(scene,ctx,c,{x=699,y=1007,ink,glyphColor=ink,outline=false}) {
     const collection=collectionFor(c);
     const promo=MNC_CARD_METADATA.isPromo(c,collection);
-    const total=promo?state.setPlan.target:Number(state.setTotals?.[c.set])||collection?.regularTarget||
+    const total=promo?(c.slotCopy?.baseTarget||state.setOrganizerProduction?.baseTarget||state.setPlan.target):Number(state.setTotals?.[c.set])||collection?.regularTarget||
       (game.isGameCard(c)?Math.max(0,...state.cards.filter(card=>card.set===c.set)
         .map(card=>Number(card.collectorNumber)||0)):0);
     const layout=values(c), parts=MNC_CARD_METADATA.collectionParts(promo?{...c,edition:state.setPlan.edition}:c,collection,total);
@@ -868,6 +878,8 @@ globalThis.MNC_FRONT = (() => {
       addAlignedFooter(scene,ctx,c,layout,parts,{ink,glyphColor,outline});
       return;
     }
+    // Secret Rare has an editable symbol even on older unaligned footers.
+    if(c.rarity==='Secret Rare')addRarity(scene,ctx,c,layout,ink);
     const delta=layout.independentFooter?.copiedShared?{x:0,y:0}:offset(c,'footer');
     const centered=layout.footerPosition==='center';
     const independent=!!layout.independentFooter,separateNumber=centered||independent;
@@ -887,7 +899,7 @@ globalThis.MNC_FRONT = (() => {
       ctx=>outlined(ctx,c,'edition',label,right-gap,baseline,editionStyle,outline),
       {empty:!label,text:{key:'edition',value:label,size:editionStyle.size,color:ink}});
     if(separateNumber){
-      const value=layout.numberFormat==='number'?parts.number.split('/')[0]:
+      const value=layout.numberFormat==='number'&&!c.slotCopy?.number?parts.number.split('/')[0]:
         (layout.numberFormat==='label'?'CARD ':'')+parts.number;
       const r=numberBox(c),textStyle=style(c,'number',{size:36,weight:700,family:'Georgia, serif',color:ink});
       const rightAligned=independent&&!centered;
@@ -973,6 +985,6 @@ globalThis.MNC_FRONT = (() => {
   return {groups,textFields,settings,editable,effective,offset,box,style,textOffset,draw,paintNameplate,drawCredit,creditLabel,
     addHeader,centerHeader,centeredHeaderGeometry,attributionBox,addCollection,footerReserve,numberBox,collectionIconBox,typeIconBox,drawTypeIcon,
     footerMode,usesSharedFooter,isSharedFooterLayer,hasAlignedFooter,sharedFooterSettings,footerSettingsFor,startingFooterMode,
-    setFooterMode,footerLayers,creditLayoutSettings,autoFooter,autoFooterGeometry,footerBand,compactCreditBox,characterDivider,addFooterDivider,footerTreatment,addFooterBacking,rarityKind,drawRarity,badgeActive,badgeBase,badgeBoxes,
+    setFooterMode,footerLayers,creditLayoutSettings,autoFooter,autoFooterGeometry,footerBand,compactCreditBox,characterDivider,addFooterDivider,footerTreatment,addFooterBacking,rarityKind,drawRarity,drawCardRarity,badgeActive,badgeBase,badgeBoxes,
     episodeBadgeBox,drawEpisodeBadge,wrap,values,hex,mix,tone,surfaceText,emojiFont};
 })();

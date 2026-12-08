@@ -127,7 +127,7 @@
      ctx.beginPath();ctx.moveTo(52,contentTop-18);ctx.lineTo(696,contentTop-18);ctx.stroke();
    });
    const paper={ink,quiet:ink};
-   if(movieData){const plateRect=design.geometry(c,'plate',nameBox);MNC_MOVIE_DATA.addLayers(scene,ctx,c,{start:plateRect.y+plateRect.h+9,end:footerTop-8,ink,quiet:accent});}
+   if(movieData){const plateRect=design.geometry(c,'plate',nameBox),titleRect=scene.layer('title')?.rect;MNC_MOVIE_DATA.addLayers(scene,ctx,c,{start:Math.max(plateRect.y+plateRect.h,titleRect?titleRect.y+titleRect.h:0)+9,end:footerTop-8,ink,quiet:accent});}
    else window.MNC_addContentLayers(scene,ctx,c,content(ctx,c,paper),paper);
    const panel={x:43+footer.x,y:footerTop,w:664,h:1024+footer.y-footerTop};
    if(!front.addFooterBacking(scene,c))scene.add('footerPanel',panel,ctx=>{ctx.fillStyle=footerColor;ctx.fillRect(panel.x,panel.y,panel.w,panel.h);});

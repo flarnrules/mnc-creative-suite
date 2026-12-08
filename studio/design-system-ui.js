@@ -87,7 +87,7 @@
     if(!slot.name.trim())throw Error('Enter a card name first.');
     const info=planModel.definition(group.id);
     const reused=planModel.matching(state.cards,slot.name,group.id,state.catalogCollections);
-    if(reused){slot.cardId=reused.id;return reused;}
+    if(reused){const row=!state.setOrganizerProduction&&MNC_SET_ORGANIZER.rows(state).find(r=>r.nativeId===slot.id);if(row)return MNC_SET_ORGANIZER.setLink(state,row,reused.id);slot.cardId=reused.id;return reused;}
     const gameFields=game.roles[info.family]?game.newFields(info.family):{};
     card={...gameFields,id:uniqueId('MNC-LX',state.cards),title:slot.name.trim(),family:info.family,
       template:['Movie','Season'].includes(info.family)?'Standard':gameFields.template||'Game Frame',set:game.release,collectionCode:'LX26',
@@ -101,6 +101,8 @@
     state.cards.push(card);slot.cardId=card.id;
     applyStartingDesign(card,group.id);
     if(card.family==='Season')MNC_SEASON_CARD.init(card,1,{rename:false});
+    const row=!state.setOrganizerProduction&&MNC_SET_ORGANIZER.rows(state).find(r=>r.nativeId===slot.id);
+    if(row)return MNC_SET_ORGANIZER.setLink(state,row,card.id);
     return card;
   }
 
@@ -117,14 +119,16 @@
     };
     nameCell.append(name);
     const linkCell=element('td'),select=element('select');
-    const bound=new Set(planModel.slots(plan(),{includeOverflow:true}).filter(item=>item.id!==slot.id).map(item=>item.cardId));
-    const available=state.cards.filter(card=>canLink(card)&&planModel.groupFor(card)===group.id&&(!bound.has(card.id)||card.id===slot.cardId));
+    const bound=new Set(planModel.slots(plan(),{includeOverflow:true}).filter(item=>item.id!==slot.id).map(item=>cardById(item.cardId)?.slotCopy?.sourceId||item.cardId));
+    const available=state.cards.filter(card=>(!MNC_SET_ORGANIZER.isSlotCopy(card)||card.id===slot.cardId)&&canLink(card)&&planModel.groupFor(card)===group.id&&(!bound.has(card.id)||card.id===slot.cardId));
     const choices=[['','Create when opened'],...available.map(card=>[card.id,card.title])];
     if(slot.cardId&&!available.some(card=>card.id===slot.cardId))choices.push([slot.cardId,'Linked card needs review']);
     dropDownOptions(select,choices,slot.cardId);
     select.setAttribute('aria-label','Linked design for '+(slot.name||'slot '+(index+1)));
     select.onchange=()=>{
-      slot.cardId=select.value;
+      const native=!state.setOrganizerProduction&&MNC_SET_ORGANIZER.rows(state).find(r=>r.nativeId===slot.id);
+      if(native)MNC_SET_ORGANIZER.setLink(state,native,select.value);
+      else slot.cardId=select.value;
       const card=cardById(slot.cardId);
       if(card)slot.name=card.title;
       changed();renderCounts();renderSlots();
@@ -160,6 +164,7 @@
   }
 
   function renderSet() {
+    if(!state.setOrganizerProduction&&MNC_SET_ORGANIZER.restoreAssignments(state))persist();
     selectSetGroup($('setGroup').value||'critic');
     renderCounts();renderSlots();
     if(!$('setNumbering').hidden)renderNumbering();
@@ -195,7 +200,7 @@
   };
   $('setNumberPreview').onclick=()=>{$('setNumbering').hidden=false;$('setNumbering').open=true;renderNumbering();};
   $('setApplyNumbers').onclick=()=>{
-    if(state.setOrganizerProduction?.version===1){setStatus('setNumberWarning','LX26 production roster is active. Use Set Organizer → Sync number & rarity.',true);return;}
+    if(state.setOrganizerProduction?.version===1){setStatus('setNumberWarning','LX26 production roster is active. Use Set Organizer → Refresh slot metadata.',true);return;}
     if(planModel.issueFor(plan(),state.cards,state.catalogCollections).length)return;
     const rows=planModel.slots(plan()).filter(slot=>cardById(slot.cardId));
     const assigned=new Set(rows.map(slot=>slot.cardId));
@@ -583,7 +588,10 @@
     const preset=typeDesignPreset(draftFor(id),id),inherit=profile.category==='Creature'&&id!=='creature';
     $('startingDesignSource').textContent=preset?(preset.typeDefaultFor===id?'Custom starting design':preset.name):
       inherit?'Inherits the Creature starting layout':'Built-in starting layout';
-    $('resetStartingDesign').hidden=!setting.presetId;
+    const layered=state.releaseDesignDefaults?.groups?.[id];
+    if(layered&&Object.keys(layered).length)$('startingDesignSource').textContent+=' · '+Object.keys(layered).length+' scoped default setting(s)';
+
+    $('resetStartingDesign').hidden=!setting.presetId&&!layered;
     $('resetStartingDesign').textContent=inherit?'Inherit Creature layout':'Use built-in layout';
     const assign=$('typeAssignDesign'),options=state.templates.filter(design=>
       !design.typeDefaultFor&&designFitsFamily(design,profile.family)&&design.id!==setting.presetId);
@@ -605,6 +613,7 @@
 
   function assignSelectedDesign(assignment){
     const id=$('symbolProfile').value,design=state.templates.find(item=>item.id===$('typeAssignDesign').value);
+    if(assignment==='default'&&design&&window.MNC_openBulkDesign){window.MNC_openBulkDesign({design,group:id,saveDefault:true,scope:'all',onApplied:()=>{editStartingLayout();previewStartingCard();}});return;}
     if(!assignDesign(design,id,assignment))return;
     editStartingLayout();previewStartingCard();
     setStatus('symbolDesignStatus',design.name+(assignment==='default'?' is now the default.':' was added as a variant.'));
@@ -980,9 +989,11 @@
     openProfile(id,'layout');
     setStatus('symbolDesignStatus','Starting design saved for '+planModel.profile(id).name+'.');
   }
+  window.MNC_openSecretRarityEditor=()=>openProfile('rarity-secret','glyphs');
   function useCardAsStarter(card,id){
     if(!card||!id)return;
     const name=planModel.profile(id).name;
+    if(window.MNC_openBulkDesign){window.MNC_openBulkDesign({source:card,group:id,saveDefault:true,scope:'all'});return;}
     if(!confirm('Use “'+card.title+'” as the starting design for '+name+'?'))return;
     if(captureTypeDesign(card,id))finishTypeStarter(id);
   }
@@ -993,9 +1004,12 @@
   $('typeSetDesignDefault').onclick=()=>assignSelectedDesign('default');
   $('typeAddDesignVariant').onclick=()=>assignSelectedDesign('variant');
   $('resetStartingDesign').onclick=()=>{
+    const id=$('symbolProfile').value;
+    if(state.releaseDesignDefaults?.groups?.[id]&&!confirm('Reset the scoped defaults for this type? Existing cards remain unchanged.'))return;
+    if(state.releaseDesignDefaults?.groups)delete state.releaseDesignDefaults.groups[id];
     selectedProfile().presetId='';
     persist();editStartingLayout();previewStartingCard();
-    setStatus('symbolDesignStatus','Starting layout reset.');
+    setStatus('symbolDesignStatus','Future-card defaults reset. Existing cards are unchanged.');
   };
   $('symbolExportChart').onclick=async()=>{
     const profiles=symbolCanvases(),canvas=document.createElement('canvas');
@@ -1149,7 +1163,7 @@
     }catch(error){$('typeIconNote').textContent=error.message;}
     finally{event.target.value='';}
   };
-  $('jumpNumberPlan').onclick=()=>{tab('setDesigner');$('setNumbering').hidden=false;$('setNumbering').open=true;renderNumbering();};
+  $('jumpNumberPlan').onclick=()=>{if(state.setOrganizerProduction){tab('setOrganizer');return;}tab('setDesigner');$('setNumbering').hidden=false;$('setNumbering').open=true;renderNumbering();};
   const refresh=window.refreshStudio;
   window.refreshStudio=()=>{refresh();syncCard();};
   window.MNC_refreshSetDesigner=renderSet;

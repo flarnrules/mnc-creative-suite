@@ -1,7 +1,6 @@
 'use strict';
 
-/* A set is a roster of live card IDs, not a second artwork or card database.
-   The imported production blueprint contains only numbers, names and allocation. */
+/* A roster links independent production card records; artwork stays in the shared asset library. */
 globalThis.MNC_SET_ORGANIZER=(()=>{
   const copy=v=>JSON.parse(JSON.stringify(v)),str=v=>String(v??'').trim();
   const key=v=>str(v).normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
@@ -13,9 +12,9 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
   const label=r=>[r.family,r.subtype,r.subsubtype].filter(Boolean).join(' · ');
   const cardLabel=c=>[c.family,c.characterCategory,c.characterType,c.characterSubtype||c.roleSubtype].filter(Boolean).join(' · ');
   const group=r=>r.family==='Character'?key(r.subtype==='Creature'?r.subsubtype:r.subtype):r.family==='Mega Character'?'mega':r.family==='Jupie Award'?'jupie':family(r)==='Item'?(['weapon','shield','meme'].includes(key(r.subtype))?key(r.subtype):'other'):key(r.family);
-  const numbered=(r,total=100)=>pad(r.number)+'/'+total;
+  const numbered=(r,total=100)=>String(r.number)+'/'+total;
   const cardNumber=c=>/^\d+(?:\/\d+)?$/.test(str(c?.collectorNumber))?Number(str(c.collectorNumber).split('/')[0]):0;
-  const titleKey=(v,f)=>key(f==='Movie'?str(v).replace(/\s*\(\d{4}\)\s*$/,''):v);
+  const titleKey=(v,f)=>key(f==='Movie'?str(v).replace(/\s*\(\d{4}\)\s*$/,''):v).replace(/buckaroo(?:banzai|bonzai|bonsai)/g,'buckaroobanzai');
 
   function expectedEpisode(r){
     return r.family==='Movie'&&key(r.subtype)==='season1'&&/^\d+$/.test(str(r.typeNumber))?Number(r.typeNumber):0;
@@ -116,14 +115,14 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
   }
   function autoLink(p,config){
     let added=0;
-    const used=new Set([config.rulesId,...Object.values(config.links)]);
+    const used=new Set([config.rulesId,...Object.values(config.links).map(id=>byId(p,id)?.slotCopy?.sourceId||id)]);
     // No fuzzy auto-choices: variants and duplicate IDs remain for the user to review.
     for(const r of rosterFor(config)){
       if(config.links[r.number]||!r.title)continue;
-      const candidates=p.cards.filter(c=>!used.has(c.id)&&titleMatches(c,r)&&roleMatches(c,r));
-      const all=p.cards.filter(c=>titleMatches(c,r)&&roleMatches(c,r));
+      const candidates=pile(p).filter(c=>!used.has(c.id)&&titleMatches(c,r)&&roleMatches(c,r));
+      const all=pile(p).filter(c=>titleMatches(c,r)&&roleMatches(c,r));
       if(candidates.length===1&&all.length===1){
-        config.links[r.number]=candidates[0].id;used.add(candidates[0].id);added++;
+        if(p.setOrganizerProduction===config)setLink(p,{...r,cardId:''},candidates[0].id);else config.links[r.number]=candidates[0].id;used.add(candidates[0].id);added++;
       }
     }
     return added;
@@ -136,12 +135,12 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
     while(roster.length<max)roster.push(secretRow(roster.length+1));
     const plans={};for(let n=count;n<=max;n++){if(!data.plans?.[n])throw Error('Missing production plan for '+n+' cards.');validatePlan(data.plans[n],roster.slice(0,n));plans[n]=copy(data.plans[n]);}
     const prior=p.setOrganizerProduction,legacy=p.lx26Organizer,links={},cardIds=new Set(p.cards.map(c=>c.id)),used=new Set();
-    const c={version:1,baseTarget:100,count,max,roster,plans,links,rulesId:'',queue:null};
+    const c={version:1,planRevision:Number(data.revision)||0,baseTarget:100,count,max,roster,plans,links,rulesId:'',queue:null};
     // Preserve explicit links when the same collector identity is still present.
     // Move a prior linked record by its roster identity, never by raw number alone.
     const inherit=(old,oldId,r)=>{
       if(!oldId||!cardIds.has(oldId)||used.has(oldId)||links[r.number])return;
-      if(old&&((!old.title&&!r.title&&old.number===r.number)||(titleKey(old.title,old.family)===titleKey(r.title,r.family)&&label(old)===label(r)))){
+      if(old&&((!old.title&&old.number===r.number&&(!r.title||titleMatches(byId(p,oldId)||{},r)&&roleMatches(byId(p,oldId),r)))||(titleKey(old.title,old.family)===titleKey(r.title,r.family)&&label(old)===label(r)))){
         links[r.number]=oldId;used.add(oldId);
         if(!r.title)r.title=old.title||'';
       }
@@ -154,6 +153,7 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
         const matches=prior.roster.filter(x=>x.title&&titleKey(x.title,x.family)===titleKey(r.title,r.family)&&label(x)===label(r));
         const found=matches.length===1?matches[0]:old;
         inherit(found,prior.links?.[found?.number],r);
+        if(found?.episodeSource?.userEdited)r.episodeSource=copy(found.episodeSource);
       }
     }
     if(legacy?.slotIds&&Array.isArray(legacy.roster)){
@@ -185,30 +185,198 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
     return c;
   }
   function findCard(p,r){return p.cards.find(c=>c.id===r.cardId);}
-  function setLink(p,r,id){
-    if(id&&!p.cards.some(c=>c.id===id))throw Error('Saved card not found.');
-    const config=p.setOrganizerProduction;
-    if(id&&(rows(p).some(x=>x.number!==r.number&&x.cardId===id)||config?.rulesId===id))throw Error('This card is already used in a different slot. Duplicate it explicitly in Card Designer if both versions are wanted.');
-    if(config){config.links[r.number]=id;config.queue=null;if(id&&!config.roster[r.number-1].title)config.roster[r.number-1].title=p.cards.find(x=>x.id===id).title;}
+  // Production selection is a separate editable record. Artwork assets are
+  // referenced by ID, not duplicated. Original cards and assemblies stay intact.
+  const isSlotCopy=c=>!!c?.slotCopy?.sourceId;
+  const activeIds=p=>new Set(rows(p).map(r=>r.cardId).filter(Boolean));
+  const pile=p=>p.cards.filter(c=>!isSlotCopy(c));
+  const byId=(p,id)=>p.cards.find(c=>c.id===id);
+  function freshId(prefix,records){let n=1;while(records.some(c=>c.id===prefix+String(n).padStart(4,'0')))n++;return prefix+String(n).padStart(4,'0');}
+  function slotClone(p,source,assemblyId,originalAssemblyId){
+    const c=copy(source);
+    c.id=freshId('LX26-SLOT-',p.cards);
+    c.slotCopy={sourceId:source.id,...(originalAssemblyId?{sourceAssemblyId:originalAssemblyId}:{}),number:0,baseTarget:100};
+    // A production copy is not another live catalog identity.
+    for(const k of ['catalogId','catalogUnlisted','catalogEdits','catalogSource','catalogStatus','collectionId'])delete c[k];
+    if(assemblyId)c.assemblyId=assemblyId;else delete c.assemblyId;
+    p.cards.push(c);return c;
+  }
+  function productionCopy(p,source){
+    if(isSlotCopy(source))return source;
+    const g=globalThis.MNC_ASSEMBLY?.groupFor(p,source);
+    // Clone a joined-art group once, then assign its independent pieces to
+    // their own slots. No edits ever propagate back to the source assembly.
+    if(g){
+      let existing=(p.cardAssemblies||[]).find(a=>a.productionSourceId===g.id&&a.memberIds.every(id=>!id||byId(p,id)));
+      // Older saved-project normalization may drop group extras; member
+      // provenance is sufficient to recover the production group.
+      if(!existing){
+        const companion=p.cards.find(c=>c.slotCopy?.sourceAssemblyId===g.id&&MNC_ASSEMBLY.groupFor(p,c));
+        if(companion)existing=MNC_ASSEMBLY.groupFor(p,companion);
+      }
+      if(existing){
+        const found=byId(p,existing.memberIds[g.memberIds.indexOf(source.id)]);
+        if(found&&found.slotCopy?.sourceId===source.id)return found;
+      }
+      const group=copy(g);group.id=freshId('LX26-ASM-',p.cardAssemblies||[]);group.productionSourceId=g.id;
+      group.editLinks=(group.editLinks||[]).filter(k=>!['title','roleSubtype','subtype','rarity','collectorNumber','film','episode','picker'].includes(k));
+      group.counters=(group.counters||[]).map(x=>({...x,cardIds:[]}));
+      group.memberIds=g.memberIds.map(id=>{const original=byId(p,id);return original?slotClone(p,original,group.id,g.id).id:'';});
+      (p.cardAssemblies??=[]).push(group);
+      for(const id of group.memberIds){const c=byId(p,id);if(c)MNC_ASSEMBLY.applyToCard(p,c);}
+      return byId(p,group.memberIds[g.memberIds.indexOf(source.id)]);
+    }
+    return slotClone(p,source);
+  }
+  function normalizedFilm(value){
+    return key(str(value).replace(/\s*\(\d{4}\)\s*$/,'').replace(/\s*\[.*\]$/,''))
+      .replace(/buckaroo(?:banzai|bonzai|bonsai)/g,'buckaroobanzai').replace(/monkeybone/g,'monkeybone');
+  }
+  function episodeSource(r,c,p){
+    const explicit=r.episodeSource&&typeof r.episodeSource==='object'?r.episodeSource:{};
+    const wanted=str(explicit.film||c?.movieData?.source?.film||c?.film||(r.family==='Movie'?r.title:''));
+    const ep=str(explicit.episode||c?.movieData?.source?.episode||c?.episode||expectedEpisode(r)||'');
+    const lib=globalThis.MNC_MOVIE_DATA?.library?.(p);
+    const films=lib?.episodes||[];
+    const matches=films.filter(a=>wanted&&normalizedFilm(a.film)===normalizedFilm(wanted));
+    let record=films.find(a=>a.episode===ep&&(!wanted||normalizedFilm(a.film)===normalizedFilm(wanted)));
+    if(!record&&matches.length===1&&!explicit.review)record=matches[0];
+    if(!record&&!wanted&&ep)record=films.find(a=>a.episode===ep);
+    const from={...record,...Object.fromEntries(Object.entries(explicit).filter(([,v])=>v!==''&&v!=null))};
+    // Explicit source data is authoritative. Fill gaps from verified record or
+    // the selected card only when the film is the same; never fabricate a picker.
+    const cardFilm=str(c?.movieData?.source?.film||c?.film);
+    const sameFilm=!cardFilm||!from.film||normalizedFilm(cardFilm)===normalizedFilm(from.film);
+    const yearMatch=wanted.match(/\((\d{4})\)\s*$/);
+    const result={
+      film:str(from.film||wanted.replace(/\s*\(\d{4}\)\s*$/,'')),
+      year:str(from.year||yearMatch?.[1]||''),
+      episode:str(from.episode||ep),
+      season:str(from.season||c?.episodeSeason),
+      picker:str(from.picker||(sameFilm?c?.picker:'')),
+      date:str(from.date||(sameFilm?c?.episodeDate:'')),
+      ...(explicit.review?{review:str(explicit.review)}:{})
+    };
+    if(record&&explicit.episode&&record.episode!==str(explicit.episode))record=undefined;
+    return {result,record,sourceName:lib?.source||'LX26 slot'};
+  }
+  function metadataFields(c,r,edition='01'){
+    const target=100;
+    return {collectorNumber:r.classification==='Secret'?String(r.number)+'/'+target:String(r.number),classification:r.classification||'Regular',
+      collectionCode:'LX26',edition,rarity:r.rarity==='Unassigned'?c.rarity:r.rarity,
+      rarityGlyph:c.rarity===r.rarity&&c.rarityGlyph?c.rarityGlyph:glyphs[r.rarity]||c.rarityGlyph||'·',
+      ...(c.setGlyph||c.setGlyphAsset?{}:{setGlyph:'🍸'})};
+  }
+  function applySlotMetadata(p,c,r){
+    const target=p.setOrganizerProduction?.baseTarget||p.setPlan?.target||100;
+    const baseTarget=p.setOrganizerProduction||p.setPlan?.code==='LX26'?100:target;
+    const fields=metadataFields(c,r,p.setPlan?.edition||'01');
+    if(!p.setOrganizerProduction){fields.collectorNumber=String(r.number);}
+    Object.assign(c,fields);
+    c.slotCopy={...c.slotCopy,number:r.number,baseTarget};
+    const {result:data,record,sourceName}=episodeSource(r,c,p);
+    if(data.film){
+      c.film=data.film+(data.year?' ('+data.year+')':'');
+      if(data.episode)c.episode=data.episode;
+      if(data.picker)c.picker=data.picker;
+      if(data.season)c.episodeSeason=data.season;
+      if(data.date)c.episodeDate=data.date;
+      c.slotEpisodeSource=copy(data);
+      if(c.family==='Movie'&&record){
+        const old=c.movieData?.source;
+        const keep=old?.reviewerCoverage==='all'&&record.reviewerCoverage!=='all'&&old.episode===record.episode;
+        c.movieData={version:1,source:copy(keep?{...record,...old}:record),sourceName,overrides:copy(c.movieData?.overrides||{})};
+      }
+      const group=globalThis.MNC_ASSEMBLY?.groupFor(p,c);
+      if(group?.kind==='mega'){
+        group.film={film:c.film,episode:c.episode||''};
+        for(const id of group.memberIds){const m=byId(p,id);if(m){m.film=group.film.film;m.episode=group.film.episode;if(data.picker)m.picker=data.picker;}}
+      }
+    }
+    return c;
+  }
+  function updatePrintLinks(p,from,to){
+    if(!from||from===to)return;
+    for(const sheet of p.sheets||[])sheet.slots=sheet.slots.map(id=>id===from?to:id);
+  }
+  function setLink(p,r,id,{migrating=false}={}){
+    const source=id&&byId(p,id);if(id&&!source)throw Error('Saved card not found.');
+    const cfg=p.setOrganizerProduction,old=r.cardId&&byId(p,r.cardId);
+    const sourceId=source?.slotCopy?.sourceId||source?.id;
+    if(source&&rows(p).some(x=>x.number!==r.number&&((byId(p,x.cardId)?.slotCopy?.sourceId||x.cardId)===sourceId)))throw Error('This source card is already assigned to a different slot. Duplicate it explicitly if both versions are wanted.');
+    if(source&&cfg?.rulesId===sourceId)throw Error('This card is already the rules insert.');
+    let c=null;
+    if(source){
+      c=old?.slotCopy?.sourceId===sourceId?old:productionCopy(p,source);
+      if(!c)throw Error('Could not construct an independent production card.');
+      const targetOwner=rows(p).find(x=>x.number!==r.number&&x.cardId===c.id);
+      if(targetOwner)throw Error('This production copy is assigned to another slot.');
+    }
+    if(cfg){cfg.links[r.number]=c?.id||'';if(!migrating)cfg.queue=null;if(c&&!cfg.roster[r.number-1].title)cfg.roster[r.number-1].title=c.title;}
     else{
       const slot=p.setPlan.groups.flatMap(g=>g.slots).find(x=>x.id===r.nativeId);
       if(!slot)throw Error('Slot no longer exists.');
-      slot.cardId=id;if(id&&!slot.name)slot.name=p.cards.find(x=>x.id===id).title;
+      slot.cardId=c?.id||'';if(c&&!slot.name)slot.name=c.title;
     }
+    if(c){applySlotMetadata(p,c,r);updatePrintLinks(p,source.id,c.id);if(old)updatePrintLinks(p,old.id,c.id);}
+    else if(old&&isSlotCopy(old)){
+      // Retain the previous production design for recovery, but exclude it
+      // from the active set and from source-card selection.
+      old.slotCopy.number=0;
+      updatePrintLinks(p,old.id,'');
+    }
+    if(old&&old!==c&&isSlotCopy(old))old.slotCopy.number=0;
+    return c;
   }
+  function restoreAssignments(p,{refreshMetadata=false}={}){
+    if(!p.setPlan)return 0;
+    let changed=0;
+    for(const r of rows(p)){
+      const source=byId(p,r.cardId);if(!source)continue;
+      if(!isSlotCopy(source)||source.slotCopy.number!==r.number){
+        try{setLink(p,r,source.id,{migrating:true});changed++;}catch(error){console.warn('Slot '+r.number+' needs review:',error.message);}
+      }else{
+        // Existing release copies may already contain user refinements;
+        // reassert numbered metadata only, not visual/content changes.
+        if(refreshMetadata)applySlotMetadata(p,source,r);
+        else Object.assign(source,metadataFields(source,r,p.setPlan.edition||'01'));
+        source.slotCopy.baseTarget=p.setOrganizerProduction||p.setPlan.code==='LX26'?100:p.setPlan.target;
+      }
+    }
+    return changed;
+  }
+  function restoreProjectSlots(p){
+    // A local bundled roster may supersede a prior LX26 plan. Keep explicit
+    // links/production copies by identity; unrelated projects stay untouched.
+    const latest=globalThis.MNC_LX26_PRODUCTION_PLAN_LOCAL,prior=p.setOrganizerProduction;
+    let updated=false;
+    if(prior?.version===1&&latest&&Number(prior.planRevision||0)<Number(latest.revision||0)){
+      const oldQueue=prior.queue,oldPrint=p.lx26PrintPlan;
+      try{p.setOrganizerProduction=importPlan(p,latest);updated=true;}catch(error){console.warn('LX26 roster update needs review:',error.message);p.setOrganizerProduction=prior;}
+      // A revised 104-card plan invalidates a finalized full pack queue only;
+      // retain test sheets and existing cards for review.
+      if(oldQueue&&oldPrint)p.setOrganizerProduction.queue=null;
+    }
+    if(!p.setOrganizerProduction)return 0;
+    return restoreAssignments(p,{refreshMetadata:updated});
+  }
+  function setEpisodeSource(p,r,value){
+    const cfg=p.setOrganizerProduction;
+    if(!cfg)throw Error('Load a production roster to edit slot episode details.');
+    const target=cfg.roster[r.number-1];target.episodeSource=Object.fromEntries(['film','year','episode','season','picker','date'].map(k=>[k,str(value[k]).slice(0,300)]));
+    target.episodeSource.userEdited=true;
+    const c=byId(p,cfg.links[r.number]);if(c)applySlotMetadata(p,c,target);
+    return c;
+  }
+
   function rename(p,r,title){
     title=str(title).slice(0,300);
     if(p.setOrganizerProduction){p.setOrganizerProduction.roster[r.number-1].title=title;p.setOrganizerProduction.queue=null;}
     else p.setPlan.groups.flatMap(g=>g.slots).find(x=>x.id===r.nativeId).name=title;
   }
-  function metadataFields(c,r,edition='01'){
-    return {collectorNumber:r.classification==='Secret'?numbered(r):pad(r.number),classification:r.classification||'Regular',
-      collectionCode:'LX26',edition,rarity:r.rarity,rarityGlyph:c.rarity===r.rarity&&c.rarityGlyph?c.rarityGlyph:glyphs[r.rarity]||c.rarityGlyph||'·',
-      ...(c.setGlyph||c.setGlyphAsset?{}:{setGlyph:'🍸'})};
-  }
   function metadataMatches(p,c,r){
     const meta=MNC_CARD_METADATA;
-    return c.rarity===r.rarity&&cardNumber(c)===r.number&&(r.classification==='Secret'?c.classification==='Secret'&&Number(str(c.collectorNumber).split('/')[1])===100:c.classification!=='Secret'&&/^\d+$/.test(str(c.collectorNumber)))&&meta.isPromo(c,p.catalogCollections?.[c.collectionId])&&p.setPlan.target===100;
+    return c.rarity===r.rarity&&cardNumber(c)===r.number&&(r.classification==='Secret'?c.classification==='Secret'&&Number(str(c.collectorNumber).split('/')[1])===100:c.classification!=='Secret'&&/^\d+$/.test(str(c.collectorNumber)))&&meta.isPromo(c,p.catalogCollections?.[c.collectionId])&&c.slotCopy?.number===r.number&&c.slotCopy?.baseTarget===100;
   }
   function hasArtwork(p,c){const a=p.assets.find(x=>x.id===c?.sourceAssetId);return !!(a&&(a.dataURI||a.file||a.diskPath));}
   function issues(p,r){
@@ -270,5 +438,5 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
     q.packPlan=null;
     return q;
   }
-  return {copy,pad,numbered,cardNumber,copies,glyphs,holo,family,label,cardLabel,group,expectedEpisode,movieEpisode,roleMatches,titleMatches,titleKey,nativeRows,rows,findCard,validateRoster,validatePlan,importPlan,autoLink,setLink,rename,metadataFields,metadataMatches,issues,hasArtwork,blockers,sheets,queueMatches,curated};
+  return {copy,pad,numbered,isSlotCopy,activeIds,pile,restoreAssignments,restoreProjectSlots,applySlotMetadata,setEpisodeSource,episodeSource,cardNumber,copies,glyphs,holo,family,label,cardLabel,group,expectedEpisode,movieEpisode,roleMatches,titleMatches,titleKey,nativeRows,rows,findCard,validateRoster,validatePlan,importPlan,autoLink,setLink,rename,metadataFields,metadataMatches,issues,hasArtwork,blockers,sheets,queueMatches,curated};
 })();

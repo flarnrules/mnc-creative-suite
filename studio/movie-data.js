@@ -3,12 +3,12 @@
 globalThis.MNC_MOVIE_DATA=(()=>{
  const definitions=[
  ['movieFilm','Film details',['film','year','runtime','director','genre'],19],
- ['movieEpisode','Episode information',['season','episode','week','date','picker'],18],
+ ['movieEpisode','Episode information',['season','episode','week','date','picker'],22],
  ['movieAverage','MNC average score',['mncAverage','groupAverage','totalUnits'],35],
  ['movieExternal','External scores',['imdb','rtCritics','rtAudience','metacritic','metaUser','criticBenchmark'],18],
  ['movieMembers','Individual member ratings',['memberRatings'],17],
  ['movieAnalytics','Score analytics',['criticDifference','minRating','maxRating','stdDev','groupEfficiency','jupieVotes'],17],
- ['movieUnit','Rating unit',['ratingUnit'],18],
+ ['movieUnit','Unit of Measure',['ratingUnit'],18],
  ['movieAwards','Awards & recognition',['awards'],19],
  ['movieTrivia','Trivia',['triviaQuestion','triviaWinner'],17],
  ['movieRule','Special rule',[],18],
@@ -23,7 +23,7 @@ globalThis.MNC_MOVIE_DATA=(()=>{
  ['movieCustom7','Custom group 7',[],18],
  ['movieCustom8','Custom group 8',[],18]
  ].map(([id,label,fields,size])=>({id,label,fields,size}));
- const names={film:'Film title',year:'Release year',runtime:'Runtime (minutes)',director:'Director',producer:'Producer',writer:'Writer',cinematographer:'Cinematographer',composer:'Composer',studio:'Production studio',cast:'Principal cast',genre:'Genre / category',season:'Season',episode:'Episode',week:'Week',date:'Episode date',picker:'Picked by',mncAverage:'MNC average / 5',groupAverage:'Group average / 5',totalUnits:'Total rating units',imdb:'IMDb / 10',rtCritics:'RT critics (%)',rtAudience:'RT audience (%)',metacritic:'Metacritic / 100',metaUser:'Metacritic user / 10',criticBenchmark:'Critic benchmark / 5',memberRatings:'Member ratings (Name: score, one per line)',criticDifference:'Difference from critics',minRating:'Minimum score',maxRating:'Maximum score',stdDev:'Standard deviation',groupEfficiency:'Group efficiency',jupieVotes:'Jupie votes',ratingUnit:'Rating unit',awards:'Awards (one per line)',triviaQuestion:'Trivia question',triviaWinner:'Trivia winner'};
+ const names={film:'Film title',year:'Release year',runtime:'Runtime (minutes)',director:'Director',producer:'Producer',writer:'Writer',cinematographer:'Cinematographer',composer:'Composer',studio:'Production studio',cast:'Principal cast',genre:'Genre / category',season:'Season',episode:'Episode',week:'Week',date:'Episode date',picker:'Picked by',mncAverage:'MNC average / 5',groupAverage:'Group average / 5',totalUnits:'Total rating units',imdb:'IMDb / 10',rtCritics:'RT critics (%)',rtAudience:'RT audience (%)',metacritic:'Metacritic / 100',metaUser:'Metacritic user / 10',criticBenchmark:'Critic benchmark / 5',memberRatings:'Member ratings (Name: score, one per line)',criticDifference:'Difference from critics',minRating:'Minimum score',maxRating:'Maximum score',stdDev:'Standard deviation',groupEfficiency:'Group efficiency',jupieVotes:'Jupie votes',ratingUnit:'Unit of Measure',awards:'Awards (one per line)',triviaQuestion:'Trivia question',triviaWinner:'Trivia winner'};
  const productionFields=[{"key":"director","label":"Director","short":"DIR.","id":"movieCreditDirector"},{"key":"producer","label":"Producer","short":"PROD.","id":"movieCreditProducer"},{"key":"writer","label":"Writer","short":"WRITTEN BY","id":"movieCreditWriter"},{"key":"cinematographer","label":"Cinematographer","short":"DP","id":"movieCreditCinematographer"},{"key":"composer","label":"Composer","short":"MUSIC","id":"movieCreditComposer"},{"key":"studio","label":"Production studio","short":"STUDIO","id":"movieCreditStudio"},{"key":"cast","label":"Principal cast","short":"CAST","id":"movieCreditCast"}];
  function normalizeCredits(v){
    if(!v||typeof v!=='object')return undefined;
@@ -61,10 +61,12 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    const variant=['archive','scorecard'].includes(v.variant)?v.variant:'collector',blocks={},custom={};
    for(const id of customIds){const x=v.custom?.[id];if(x&&typeof x==='object')custom[id]={fields:keys.filter(k=>Array.isArray(x.fields)&&x.fields.includes(k)),labels:x.labels!==false};}
    for(const {id} of definitions){const x=v.blocks?.[id];if(x)blocks[id]={background:color(x.background),opacity:n(x.opacity,.18,0,1),border:color(x.border),width:n(x.width,0,0,12),padding:n(x.padding,6,0,25),heading:x.heading!==false,headingText:typeof x.headingText==='string'?clean(x.headingText,80):undefined};}
-   return {enabled:v.enabled!==false,variant,scorecardRevision:[2,3].includes(v.scorecardRevision)?v.scorecardRevision:1,visible:definitions.filter(d=>(variant!=='scorecard'||d.id!=='movieScoreGrid')&&(!customIds.includes(d.id)||custom[d.id])&&(Array.isArray(v.visible)?v.visible:variant==='archive'?definitions.map(d=>d.id).filter(id=>!customIds.includes(id)&&!['movieScoreGrid','movieMarks'].includes(id)):variant==='scorecard'?scorecard:collector).includes(d.id)).map(d=>d.id),blocks,custom,marks:{jupie:v.marks?.jupie!==false,cult:v.marks?.cult!==false,award:v.marks?.award!==false,access:v.marks?.access!==false},memberMode:['bars','segments','table'].includes(v.memberMode)?v.memberMode:variant==='scorecard'?'segments':'table'};
+   return {enabled:v.enabled!==false,variant,scorecardRevision:[2,3,4].includes(v.scorecardRevision)?v.scorecardRevision:1,scorecardLayout:normalizeScorecardLayout(v.scorecardLayout),visible:definitions.filter(d=>(variant!=='scorecard'||d.id!=='movieScoreGrid')&&(!customIds.includes(d.id)||custom[d.id])&&(Array.isArray(v.visible)?v.visible:variant==='archive'?definitions.map(d=>d.id).filter(id=>!customIds.includes(id)&&!['movieScoreGrid','movieMarks'].includes(id)):variant==='scorecard'?scorecard:collector).includes(d.id)).map(d=>d.id),blocks,custom,marks:{jupie:v.marks?.jupie!==false,cult:v.marks?.cult!==false,award:v.marks?.award!==false,access:v.marks?.access!==false},memberMode:['bars','segments','table'].includes(v.memberMode)?v.memberMode:variant==='scorecard'?'segments':'table'};
  }
  const design=c=>normalizeDesign(MNC_FRONT.effective(c).movieDataDesign);
  const blockDefs=d=>definitions.filter(x=>!customIds.includes(x.id)||d?.custom?.[x.id]).map(x=>({...x,fields:d?.custom?.[x.id]?.fields||x.fields,label:d?.blocks?.[x.id]?.headingText||x.label}));
+ function normalizeScorecardLayout(v){return {episodeHeight:n(v?.episodeHeight,66,26,180),gridWidth:n(v?.gridWidth,94,65,100),cellGap:n(v?.cellGap,2,0,12),cellFill:n(v?.cellFill,.84,.4,.98)};}
+ function setScorecardLayout(c,patch){editDesign(c,d=>{d.scorecardLayout=normalizeScorecardLayout({...d.scorecardLayout,...patch});});if(Object.hasOwn(patch,'episodeHeight')){const e=MNC_LAYOUT.get(c,'movieEpisode');if(e){delete e.h;MNC_LAYOUT.cleanLayer(c,'movieEpisode');}}}
  function createGroup(c){const d=design(c),id=customIds.find(k=>!d?.custom?.[k]);if(!id)throw Error('Eight custom groups are already in use.');editDesign(c,x=>{x.custom[id]={fields:['film'],labels:true};x.visible.push(id);});return id;}
  const active=c=>c?.family==='Movie'&&c.template==='Standard'&&design(c)?.enabled===true;
  function editDesign(c,fn){const d=design(c)||normalizeDesign({});fn(d);MNC_FRONT.editable(c).movieDataDesign=normalizeDesign(d);}
@@ -241,7 +243,7 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    for(const id of ['art','plate','title','copyRule',...definitions.map(d=>d.id)]){const e=layout.layers[id];if(e){for(const k of ['x','y','w','h','hidden'])delete e[k];MNC_LAYOUT.cleanLayer(c,id);}}
    layout.artFlow=0;delete layout.contentTop;delete layout.followArt;
    MNC_FRONT.editable(c).plateHeight=66;
-   const old=design(c);MNC_FRONT.editable(c).movieDataDesign=normalizeDesign({variant,scorecardRevision:variant==='scorecard'?3:1,blocks:old?.blocks,custom:old?.custom,marks:old?.marks,memberMode:variant==='scorecard'?'segments':old?.memberMode,visible:[...(variant==='scorecard'?scorecard:variant==='archive'?definitions.filter(d=>!customIds.includes(d.id)&&!['movieScoreGrid','movieMarks'].includes(d.id)).map(d=>d.id):collector),...(old?.visible||[]).filter(id=>customIds.includes(id))]});
+   const old=design(c);MNC_FRONT.editable(c).movieDataDesign=normalizeDesign({variant,scorecardRevision:variant==='scorecard'?4:1,scorecardLayout:old?.scorecardLayout,blocks:old?.blocks,custom:old?.custom,marks:old?.marks,memberMode:variant==='scorecard'?'segments':old?.memberMode,visible:[...(variant==='scorecard'?scorecard:variant==='archive'?definitions.filter(d=>!customIds.includes(d.id)&&!['movieScoreGrid','movieMarks'].includes(d.id)).map(d=>d.id):collector),...(old?.visible||[]).filter(id=>customIds.includes(id))]});
    if(!c.movieData?.source){const row=findRecord(c,p);if(row)link(c,row,library(p).source);}
  }
  function upgradeScorecard(c){
@@ -274,7 +276,7 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    case 'movieExternal':if(d?.variant==='scorecard'&&d.scorecardRevision>=2)return externalRows(v).map(row=>row.label+' '+row.score);return [join(v.imdb?'IMDb '+v.imdb+'/10':'',v.criticBenchmark?'Critics '+v.criticBenchmark+'/5':''),join(pre('RT ',suf(v.rtCritics,'%')),pre('Aud ',suf(v.rtAudience,'%'))),join(pre('Meta ',suf(v.metacritic,'/100')),pre('User ',suf(v.metaUser,'/10')))].filter(Boolean);
    case 'movieMembers':return memberScoreRows(v.memberRatings.split(/\n/)).map(row=>row.name+': '+displayNum(row.score)+row.mark);
    case 'movieAnalytics':return [join(pre('Δ critics ',v.criticDifference),v.minRating&&v.maxRating?'Range '+v.minRating+'–'+v.maxRating:''),join(pre('SD ',v.stdDev),pre('Eff. ',v.groupEfficiency),pre('Jupie votes ',v.jupieVotes))].filter(Boolean);
-   case 'movieUnit':return v.ratingUnit?[v.ratingUnit]:[];
+   case 'movieUnit':return v.ratingUnit?[v.ratingUnit.trim().replace(/^\p{L}/u,m=>m.toUpperCase())]:[];
    case 'movieAwards':return v.awards.split(/\n/).map(s=>s.trim()).filter(Boolean);
    case 'movieTrivia':return [v.triviaQuestion,pre('Winner: ',v.triviaWinner)].filter(Boolean);
    case 'movieScoreGrid':return ['mncAverage','criticBenchmark','imdb','rtCritics','rtAudience','metacritic'].filter(k=>v[k]).map(k=>v[k]);
@@ -300,16 +302,34 @@ globalThis.MNC_MOVIE_DATA=(()=>{
        if(id==='movieMembers'){
          const scores=memberScoreRows(v.memberRatings.split(/\n/));
          const note=scores.some(row=>row.mark);
-         return 12+26+(v.ratingUnit?20:0)+scores.length*28+(note?18:0);
+         return 10+26+(v.ratingUnit?20:0)+scores.length*30+(note?18:0);
        }
-       if(id==='movieEpisode')return 48;
-       if(id==='movieExternal')return 57;
-       if(id==='movieAwards')return Math.min(66,12+20*content(c,id,v).length);
+       if(id==='movieEpisode')return d.scorecardLayout.episodeHeight;
+       if(id==='movieExternal')return 48;
+       if(id==='movieAwards')return Math.min(60,10+19*content(c,id,v).length);
        return heights[rows.indexOf(id)];
      });
-     const total=desired.reduce((sum,h)=>sum+h,0),scale=Math.min(1,available/Math.max(1,total));
+     // Reserve real space for the episode strip first. The remaining height
+     // goes to support rows and the single reviewer grid. Geometry overrides
+     // on individual layers remain editable and are accounted for when
+     // placing the automatically positioned blocks below.
+     const ei=rows.indexOf('movieEpisode'),mi=rows.indexOf('movieMembers');
+     const epEdit=MNC_LAYOUT.get(c,'movieEpisode');
+     const epWant=ei>=0?(Number.isFinite(epEdit?.h)?epEdit.h:desired[ei]):0;
+     const epH=Math.min(epWant,Math.max(1,available*(mi>=0?.42:1)));
+     const rest=Math.max(1,available-epH),support=desired.reduce((sum,h,i)=>sum+(i===ei||i===mi?0:h),0);
+     const reserve=mi>=0?Math.min(desired[mi],rest*.74):0;
+     const supportScale=Math.min(1,Math.max(0,rest-reserve)/Math.max(1,support));
+     const gridH=mi>=0?Math.max(1,Math.min(desired[mi],rest-support*supportScale)):0;
      let y=start;const boxes={};
-     rows.forEach((id,i)=>{const h=desired[i]*scale;boxes[id]={x,y,w,h};y+=h+gap;});
+     rows.forEach((id,i)=>{
+       const h=i===ei?epH:i===mi?gridH:desired[i]*supportScale;
+       const width=id==='movieMembers'?w*d.scorecardLayout.gridWidth/100:w;
+       const base={x:x+(w-width)/2,y,w:width,h};
+       boxes[id]=base;
+       const placed=MNC_LAYOUT.geometry(c,id,base);
+       y=Math.max(y+h,placed.y+placed.h)+gap;
+     });
      for(const {id} of definitions)if(!boxes[id])boxes[id]={x,y:start,w,h:40};
      return boxes;
    }
@@ -397,7 +417,7 @@ globalThis.MNC_MOVIE_DATA=(()=>{
  function paintCompactGrid(ctx,c,lines,r,spec,theme,cfg){
    const rows=memberScoreRows(lines);if(!rows.length||r.h<=0||r.w<=0)return;
    const v=values(c),status=scoreStatus(c),marked=rows.some(row=>row.mark);
-   const unit=v.ratingUnit,hasAvg=v.mncAverage!==''&&Number.isFinite(Number(v.mncAverage)),header=cfg.heading;
+   const unit=v.ratingUnit.trim().replace(/^\p{L}/u,m=>m.toUpperCase()),hasAvg=v.mncAverage!==''&&Number.isFinite(Number(v.mncAverage)),header=cfg.heading;
    const scale=Math.min(1,r.h/Math.max(1,(header?26:0)+(unit?20:0)+(marked?17:0)+rows.length*20));
    let y=r.y;
    ctx.save();ctx.textBaseline='middle';ctx.textAlign='left';
@@ -418,11 +438,11 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    }
    if(unit){
      const h=20*scale;ctx.font='500 '+Math.min(16,Math.max(5,h*.83))+'px system-ui';ctx.fillStyle=theme.quiet||spec.color;
-     ctx.fillText('Unit: '+unit+' · 0–5',r.x,y+h/2,r.w);y+=h;
+     ctx.fillText('Unit of Measure: '+unit,r.x,y+h/2,r.w);y+=h;
    }
-   const noteH=marked?17*scale:0,gridH=Math.min(Math.max(0,r.y+r.h-y-noteH),rows.length*28);
+   const noteH=marked?17*scale:0,gridH=Math.max(0,r.y+r.h-y-noteH);
    const explicit=Number.isFinite(MNC_FRONT.effective(c).text?.movieMembers?.size);
-   paintMemberSegments(ctx,lines,{x:r.x,y,w:r.w,h:gridH},{...spec,size:explicit?spec.size:21},theme,true);
+   paintMemberSegments(ctx,lines,{x:r.x,y,w:r.w,h:gridH},{...spec,size:explicit?spec.size:21},theme,true,design(c).scorecardLayout);
    if(marked){
      ctx.fillStyle=theme.quiet||spec.color;ctx.font='500 '+Math.min(13,Math.max(5,noteH*.8))+'px system-ui';
      ctx.textAlign='left';ctx.fillText('* Annotated score; excluded from workbook average',r.x,y+gridH+noteH/2,r.w);
@@ -440,16 +460,16 @@ globalThis.MNC_MOVIE_DATA=(()=>{
      return score?[{name:m[1].trim(),...score}]:[];
    });
  }
- function paintMemberSegments(ctx,lines,r,spec,theme,compact=false){
+ function paintMemberSegments(ctx,lines,r,spec,theme,compact=false,tuning=normalizeScorecardLayout()){
    const rows=memberScoreRows(lines);
    if(!rows.length||r.h<=0||r.w<=0)return;
-   const rh=compact?Math.min(28,r.h/rows.length):r.h/rows.length,font=Math.min(spec.size,rh*(compact?.8:.72)),barH=rh*(compact?.62:.73);
+   const rh=r.h/rows.length,font=Math.min(spec.size,rh*(compact?.78:.72)),barH=rh*(compact?tuning.cellFill:.73);
    ctx.save();ctx.textBaseline='middle';ctx.font=(spec.italic?'italic ':'')+spec.weight+' '+font+'px '+spec.family;
-   const labelGap=Math.min(compact?7:10,r.w*.025);
+   const labelGap=Math.min(compact?5:10,r.w*.025);
    const nameW=Math.min(r.w*.31,Math.max(r.w*(compact?.12:.16),...rows.map(row=>ctx.measureText(row.name).width+3)));
    const scoreW=Math.min(r.w*.18,Math.max(r.w*.07,...rows.map(row=>ctx.measureText(displayNum(row.score)+row.mark).width+3)));
    const barW=r.w-nameW-scoreW-2*labelGap;
-   const gap=Math.min(5,barW*.025),segW=(barW-4*gap)/5;
+   const gap=Math.min(compact?tuning.cellGap:5,barW*.025),segW=(barW-4*gap)/5;
    if(segW<=0){ctx.restore();return;}
    const bx=r.x+nameW+labelGap;
    rows.forEach((row,i)=>{
@@ -561,14 +581,40 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    if(!preview)host.append(el('p','Choose an episode and artwork. Film-linked items and Awards specify their own eligibility and effects; Movie cards need no special rule by default.','muted'));
    const primary=el('div',null,'buttonbar');host.append(primary);
    if(d?.variant!=='scorecard'||!active(c))button(primary,'Use Movie Scorecard',()=>{if(confirm('Apply Movie Scorecard? Artwork/title and movie-data positions will reset. Prior layout can be restored.'))mutate(card=>applyPreset(card,'scorecard',state));});
-   if(active(c)&&d?.variant==='scorecard'&&d.scorecardRevision!==3)button(primary,'Use revised Scorecard',()=>{
+   if(active(c)&&d?.variant==='scorecard'&&d.scorecardRevision<3)button(primary,'Use revised Scorecard',()=>{
      if(confirm('Apply the updated Movie Scorecard with compact critic rows, rating unit, average color, episode strip and external ratings? Card artwork, title and content are retained. Layout positions reset; the prior layout can be restored.'))mutate(card=>upgradeScorecard(card));
    });
    if(c.movieScorecardRevisionBackup)button(primary,'Undo revised layout',()=>mutate(card=>undoScorecardUpgrade(card)));
    if(openLayout)button(primary,'Open Layout Designer',openLayout);
    if(openLayer&&active(c)){
+     button(primary,'Resize episode information',()=>openLayer('movieEpisode'));
      button(primary,'Resize critic grid',()=>openLayer('movieMembers'));
-     button(primary,'Adjust artwork',()=>openLayer('art'));
+     button(primary,'Adjust image inside window',()=>openLayer('art'));
+   }
+   // Primary movie adjustments: image position is independent of the window.
+   if(!preview){
+     const crop=el('details');crop.className='inspector-subsection';crop.open=keep&&!!host.dataset.movieCropOpen;
+     crop.append(el('summary','Image inside window'));
+     crop.ontoggle=()=>{host.dataset.movieCropOpen=crop.open?'yes':'';};
+     const fit=el('select');for(const [v,t] of [['cover','Fill window'],['contain','Fit whole image']]){const o=el('option',t);o.value=v;fit.append(o);}fit.value=c.fit||'cover';
+     label(crop,'Fit',fit);fit.onchange=()=>mutate(card=>{card.fit=fit.value;});
+     for(const [k,t,min,max,step] of [['zoom','Image zoom',.2,6,.05],['panX','Move image left / right',-1,1,.01],['panY','Move image up / down',-1,1,.01]]){
+       const control=el('input');control.type='range';control.min=min;control.max=max;control.step=step;control.value=c[k]??(k==='zoom'?1:0);label(crop,t,control);
+       control.onchange=()=>mutate(card=>{setCardCrop(card,{[k]:Number(control.value)});if(k!=='zoom')card.movieFreePan=true;});
+     }
+     button(crop,'Reset image crop',()=>mutate(card=>{setCardCrop(card,{zoom:1,panX:0,panY:0});delete card.movieFreePan;}));
+     host.append(crop);
+   }
+   if(active(c)&&d?.variant==='scorecard'){
+     const sizing=el('details');sizing.className='inspector-subsection';sizing.open=keep&&!!host.dataset.movieSizeOpen;
+     sizing.append(el('summary','Scorecard spacing & size'));
+     sizing.ontoggle=()=>{host.dataset.movieSizeOpen=sizing.open?'yes':'';};
+     for(const [k,t,min,max,step] of [['episodeHeight','Episode strip height (px)',26,180,1],['gridWidth','Critic grid width (%)',65,100,1],['cellGap','Space between score cells (px)',0,12,.5],['cellFill','Cell height / row',.4,.98,.01]]){
+       const control=el('input');control.type='range';control.min=min;control.max=max;control.step=step;control.value=d.scorecardLayout[k];label(sizing,t,control);
+       control.onchange=()=>mutate(card=>setScorecardLayout(card,{[k]:Number(control.value)}));
+     }
+     sizing.append(el('p','Automatic blocks reflow when the episode strip grows. Use Layout Designer for individual position and size overrides.','muted'));
+     host.append(sizing);
    }
    const advanced=el('details');advanced.className='inspector-subsection';advanced.dataset.movieAdvanced='';advanced.open=preview||!!advancedOpen;
    advanced.append(el('summary','Advanced movie layout options'));
@@ -611,5 +657,5 @@ globalThis.MNC_MOVIE_DATA=(()=>{
    if(!preview){const manual=el('details');manual.dataset.movieManual='';manual.open=!!manualOpen;manual.append(el('summary','Edit individual movie data values'));host.append(manual);const v=values(c);
      for(const k of keys){const control=el(long.has(k)?'textarea':'input');control.value=v[k];label(manual,names[k],control);control.onchange=()=>mutate(card=>override(card,k,control.value));}}
  }
- return {libraryStatus,scoreStatus,averageTint,resetScores,upgradeScorecard,undoScorecardUpgrade,parseMemberScore,memberScoreRows,externalRows,revisedPositions,definitions,ratingSegments,paintMemberSegments,blockDefs,customIds,createGroup,marks,fromPublic,mergeLibraries,refreshPublic,names,keys,long,productionFields,normalizeCredits,creditSettings,editCredits,creditRows,normalizeDesign,design,active,editDesign,values,link,override,resetField,applyPreset,restoreLayout,content,positions,styleBlock,paintBlock,addLayers,normalizeLibrary,library,findRecord,readWorkbook,importFile,renderPanel};
+ return {normalizeScorecardLayout,setScorecardLayout,libraryStatus,scoreStatus,averageTint,resetScores,upgradeScorecard,undoScorecardUpgrade,parseMemberScore,memberScoreRows,externalRows,revisedPositions,definitions,ratingSegments,paintMemberSegments,blockDefs,customIds,createGroup,marks,fromPublic,mergeLibraries,refreshPublic,names,keys,long,productionFields,normalizeCredits,creditSettings,editCredits,creditRows,normalizeDesign,design,active,editDesign,values,link,override,resetField,applyPreset,restoreLayout,content,positions,styleBlock,paintBlock,addLayers,normalizeLibrary,library,findRecord,readWorkbook,importFile,renderPanel};
 })();

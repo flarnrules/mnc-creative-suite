@@ -63,3 +63,5 @@
   .so-tile-actions button{min-height:38px}
   .so-status:empty{display:none}
 }
+
+.release-design-dialog{width:min(580px,calc(100vw - 32px));max-height:90vh;overflow:auto}.release-design-dialog .label{margin:6px 0}.release-design-dialog .buttonbar{flex-wrap:wrap}.release-design-dialog .toggle{margin:8px 0}.so-picker .field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}.so-picker .so-picker-results>button:not(.so-picker-row){display:block;width:100%;text-align:left;margin:3px 0}

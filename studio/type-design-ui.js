@@ -25,6 +25,7 @@
     applyStartingDesign(card,id);
     if(family==='Season')MNC_SEASON_CARD.init(card,1,{style:!card.mainColor});
     if(family==='Movie'&&!MNC_MOVIE_DATA.active(card))MNC_MOVIE_DATA.applyPreset(card,'scorecard',state);
+    globalThis.MNC_RELEASE_DESIGN?.applyDefaults(state,card);
     return card;
   }
   window.MNC_typePreviewCard=previewCard;

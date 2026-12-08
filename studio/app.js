@@ -75,6 +75,7 @@ function restoreProject(saved) {
   next.villainSubtypes=game.villainSubtypeOptions(next);
   shapes.restore(next);
   backs.restore(next);
+  MNC_SET_ORGANIZER.restoreProjectSlots(next);
   return next;
 }
 let state=getDefaults();
@@ -212,6 +213,7 @@ function setCardArtwork(card,id) {
   if(asset&&!game.isGameCard(card))card.accent=asset.accent||card.accent;
 }
 function setCardCrop(card,fields) {
+  if(card.family==='Movie'&&(Object.hasOwn(fields,'panX')||Object.hasOwn(fields,'panY')))card.movieFreePan=true;
   if(!MNC_ASSEMBLY.updateArtwork(state,card,fields))Object.assign(card,fields);
 }
 window.addEventListener('pagehide',()=>{if(saveTimer!==null)void writeAutosave();});
@@ -424,8 +426,8 @@ function applyDesignPreset(c,t,{refresh=true}={}) {
 }
 
 function designProfileIds(card,id=MNC_SET_PLAN.profileFor(card)){
-  return card.family==='Character'&&game.categoryFor(card.characterCategory)?.id==='creature'&&id!=='creature'
-    ?['creature',id]:[id];
+  if(card.family!=='Character')return [id];
+  return [...new Set(['character',...(game.categoryFor(card.characterCategory)?.id==='creature'?['creature']:[]),id].filter(Boolean))];
 }
 
 function designFitsFamily(design,family){
@@ -434,7 +436,7 @@ function designFitsFamily(design,family){
 
 function playableDesignType(id){
   const profile=MNC_SET_PLAN.profile(id);
-  return id==='creature'?{...profile,family:'Character',category:'Creature'}:profile;
+  return id==='creature'?{...profile,family:'Character',category:'Creature'}:id==='character'?{...profile,family:'Character'}:profile;
 }
 
 function designPreviewContext(design,previewType){
@@ -943,8 +945,9 @@ function cardDraft(assetId,family='Character',profile,{designId,characterSubtype
   if(family==='Season')MNC_SEASON_CARD.init(card,seasonNumber||profile?.seasonNumber||1,{style:!designId&&!front.hex(card.mainColor)});
   if(family==='Movie'&&!designId){
     if(!MNC_MOVIE_DATA.active(card)||MNC_MOVIE_DATA.design(card)?.variant!=='scorecard')MNC_MOVIE_DATA.applyPreset(card,'scorecard',{movieEpisodeLibrary:{episodes:[]}});
-    else if(MNC_MOVIE_DATA.design(card)?.scorecardRevision!==3)MNC_MOVIE_DATA.upgradeScorecard(card);
+    else if(MNC_MOVIE_DATA.design(card)?.scorecardRevision<3)MNC_MOVIE_DATA.upgradeScorecard(card);
   }
+  if(!designId)globalThis.MNC_RELEASE_DESIGN?.applyDefaults(state,card);
   if(characterSubtype){card.characterSubtype=characterSubtype;card.subtype=characterSubtype;}
   if(asset?.id===game.ashArt.id){
     for(const field of ['artist','artistFirst','artistLast','sourceRef','episode','picker','fit','zoom','panX','panY'])card[field]=game.ashman[field];
@@ -982,7 +985,7 @@ function assemblyCloneFactory(){
     card.title=(group.name||source.title||'Joined artwork')+' · '+label;
     card.collectorNumber='';card.releaseReady=false;card.catalogStatus='Draft';
     if(group.kind==='mega'){card.family='Mega';card.parentFamily='Character';}
-    for(const key of ['catalogId','catalogUnlisted','collectionId','classification','conceptId','catalogEdits','catalogSource',
+    for(const key of ['catalogId','catalogUnlisted','collectionId','classification','conceptId','catalogEdits','catalogSource','slotCopy','slotEpisodeSource',
       'assemblyId','joinedBorder','foilImprintAssetId','foilImprints','artCutout','shapePreview'])delete card[key];
     return card;
   };
@@ -1004,6 +1007,7 @@ function createCard(assetId,family='Character',profile,options) {
     layout.creditLayout=front.creditLayoutSettings({...stock.creditLayout,enabled:true,autoFit:true,autoFitExplicit:true,verticalAlign:'center'});
     card.footerAutoLayout=true;
     front.centerHeader(card);
+    globalThis.MNC_RELEASE_DESIGN?.applyDefaults(state,card);
   }
   card.id=uniqueId(game.role(card)?'MNC-LX':'MNC-P',state.cards);
   if(family==='Movie'){
@@ -1030,7 +1034,7 @@ function duplicateCard() {
     card.collectorNumber='';
     card.releaseReady=false;
   }
-  for(const key of ['catalogId','catalogUnlisted','catalogStatus','collectionId','classification','conceptId','catalogEdits','catalogSource'])delete card[key];
+  for(const key of ['catalogId','catalogUnlisted','catalogStatus','collectionId','classification','conceptId','catalogEdits','catalogSource','slotCopy','slotEpisodeSource'])delete card[key];
   if(card.assemblyId){delete card.assemblyId;MNC_OUTER_BORDER.setJoin(card,null);}
   return openNewCard(card);
 }
@@ -1039,9 +1043,10 @@ function renderCardList() {
   const query=$('cardSearch').value.trim().toLowerCase(), scope=$('cardScope').value;
   const list=$('cardList');
   list.replaceChildren();
+  const assigned=scope==='assigned'?MNC_SET_ORGANIZER.activeIds(state):null;
   for (const c of state.cards) {
     const working=inWorkingCatalog(c);
-    if ((scope==='game'&&!working)||(scope==='archive'&&working)) continue;
+    if ((scope==='game'&&!working)||(scope==='archive'&&working)||(scope==='assigned'&&!assigned.has(c.id))||(scope==='pile'&&MNC_SET_ORGANIZER.isSlotCopy(c))) continue;
     const type=game.visualFor(c,state.typeOverrides)?.name||'';
     if (query && ![c.title,c.id,c.catalogId,c.family,c.characterCategory,c.characterType,type,MNC_ASSEMBLY.groupFor(state,c)?.name].join(' ').toLowerCase().includes(query)) continue;
     const row=document.createElement('button');
@@ -1054,7 +1059,7 @@ function renderCardList() {
     if(asset){thumb.src=assetURI(asset)||'';thumb.alt='';thumb.loading='lazy';}
     const labels=document.createElement('span');
     const variant=c.characterCategory==='Creature'?c.characterType:!c.characterCategory?type:'';
-    labels.innerHTML=`<b>${safe(c.title)}</b><span>${safe([c.family,c.characterCategory,variant,MNC_ASSEMBLY.partLabel(c),c.catalogStatus].filter(Boolean).join(' · '))}</span>`;
+    labels.innerHTML=`<b>${safe(c.title)}</b><span>${safe([c.family,c.characterCategory,variant,MNC_ASSEMBLY.partLabel(c),c.slotCopy?(c.slotCopy.number?'Set copy #'+c.slotCopy.number:'Previous set copy'):c.catalogStatus].filter(Boolean).join(' · '))}</span>`;
     row.append(thumb,labels);
     row.onclick=()=>{
       currentId=c.id;
@@ -1104,6 +1109,8 @@ function refreshStudio(){
     try{localStorage.setItem(cardSelectionKey,savedCardId);}catch{}
   }
   for(const key of ['title','family','rarity','symbols','artist','lore','template','fit','zoom','panX','panY'])$('c_'+key).value=c[key]??'';
+  $('c_rarity').disabled=!!(state.setOrganizerProduction&&c.slotCopy?.number);
+  if($('collectorNumber')){$('collectorNumber').readOnly=!!c.slotCopy?.number;}
   $('c_accent').value=/^#[0-9a-fA-F]{6}$/.test(c.accent)?c.accent:'#c3a470';
   $('c_tags').value=(c.tags||[]).join(', ');
   $('c_showStats').checked=!!c.showStats;
@@ -1145,14 +1152,15 @@ function frontArtworkPath(c) {
  path.rect(rect.x,rect.y,rect.w,rect.h);
  return path;
 }
-function imagePlacement(width,height,rect,fit,zoom=1,panX=0,panY=0) {
+function imagePlacement(width,height,rect,fit,zoom=1,panX=0,panY=0,freePan=false) {
  const {x,y,w,h}=rect;
  const scale=(fit==='contain'?Math.min(w/width,h/height):Math.max(w/width,h/height))*zoom;
  const dw=width*scale,dh=height*scale;
- return {x:x+(w-dw)/2+panX*Math.max(0,(dw-w)/2),y:y+(h-dh)/2+panY*Math.max(0,(dh-h)/2),w:dw,h:dh};
+ const travel=(d,span)=>freePan?Math.max(Math.abs(d-span)/2,span*.25):Math.max(0,(d-span)/2);
+ return {x:x+(w-dw)/2+panX*travel(dw,w),y:y+(h-dh)/2+panY*travel(dh,h),w:dw,h:dh};
 }
-function fitImage(ctx,im,rect,fit,zoom=1,px=0,py=0) {
- const destination=imagePlacement(im.width,im.height,rect,fit,zoom,px,py);
+function fitImage(ctx,im,rect,fit,zoom=1,px=0,py=0,freePan=false) {
+ const destination=imagePlacement(im.width,im.height,rect,fit,zoom,px,py,freePan);
  ctx.save();
  ctx.beginPath();
  ctx.rect(rect.x,rect.y,rect.w,rect.h);
@@ -1163,7 +1171,7 @@ function fitImage(ctx,im,rect,fit,zoom=1,px=0,py=0) {
 // Each tile views the *same* master-art coordinate plane. Card-specific art
 // windows and text remain local; the outer renderer still clips at trim.
 function fitCardArtwork(ctx,im,rect,c){
-  if(!MNC_ASSEMBLY.placement(c))return fitImage(ctx,im,rect,c.fit||'cover',Number(c.zoom)||1,Number(c.panX)||0,Number(c.panY)||0);
+  if(!MNC_ASSEMBLY.placement(c))return fitImage(ctx,im,rect,c.fit||'cover',Number(c.zoom)||1,Number(c.panX)||0,Number(c.panY)||0,c.family==='Movie'&&c.movieFreePan===true);
   const master=MNC_ASSEMBLY.rect(c,rect);
   const d=imagePlacement(im.width,im.height,master,c.fit||'cover',Number(c.zoom)||1,Number(c.panX)||0,Number(c.panY)||0);
   ctx.save();ctx.beginPath();ctx.rect(rect.x,rect.y,rect.w,rect.h);ctx.clip();
