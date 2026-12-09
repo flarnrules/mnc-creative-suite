@@ -1,0 +1,17 @@
+/* Two-sided, text-first reference insert editor; no change to existing cards. */
+.mnc-rules-dialog{width:min(96vw,1120px);max-width:1120px;max-height:94dvh;padding:18px;overflow:auto;box-sizing:border-box}
+.mnc-rules-dialog .sectionhead{align-items:flex-start}
+.mnc-rules-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px}
+.mnc-rules-previews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start;position:sticky;top:0;background:var(--panel,#1b231f);padding:6px 0}
+.mnc-rules-face{margin:0;min-width:0}
+.mnc-rules-face figcaption{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--muted,#b5c3b1);margin:0 0 6px}
+.mnc-rules-face canvas{display:block;width:100%;height:auto;aspect-ratio:5/7;border-radius:5px}
+.mnc-rules-editor{min-width:0}
+.mnc-rules-editor .buttonbar button[aria-pressed=true]{border-color:#d4b878;background:#433b2d}
+.mnc-rules-fields{display:grid;gap:7px;margin-top:10px}
+.mnc-rules-section{display:grid;gap:3px;padding:8px 0;border-bottom:1px solid var(--line,#48564b)}
+.mnc-rules-section textarea{min-height:68px;resize:vertical;line-height:1.35}
+.mnc-rules-actions{justify-content:flex-end;position:sticky;bottom:0;background:var(--panel,#1b231f);padding:10px 0 2px;flex-wrap:wrap}
+.mnc-rules-selected>:not(.mnc-rules-inspector){display:none!important}
+.mnc-rules-selected .mnc-rules-inspector{display:block}
+@media(max-width:760px){.mnc-rules-dialog{padding:12px;width:96vw;max-height:94dvh}.mnc-rules-layout{grid-template-columns:minmax(0,1fr)}.mnc-rules-previews{position:static}.mnc-rules-actions{justify-content:flex-start}.mnc-rules-editor .pair{grid-template-columns:minmax(0,1fr)}}

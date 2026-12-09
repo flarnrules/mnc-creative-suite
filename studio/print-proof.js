@@ -86,8 +86,9 @@
           return fronts.get(c.id);
         }
         const reg=backProject.backMode==='calibration'?src+1:null;
-        if(!backImages.has(reg))backImages.set(reg,backCanvas(reg,backProject));
-        return backImages.get(reg);
+        const key=globalThis.MNC_RULES_CARD?.backKey(c,reg)??reg;
+        if(!backImages.has(key))backImages.set(key,backCanvas(reg,backProject,c));
+        return backImages.get(key);
       }));
       if(seq!==proofFrame)return;
       const ctx=target.getContext('2d');
@@ -207,7 +208,7 @@
       MNC_CARD_METADATA.hasCassette(c)&&'📼 Club copies',credited&&MNC_CARD_METADATA.creditType(c)+': '+credited,
       c.conceptCredit&&'Concept: '+c.conceptCredit,MNC_CARD_METADATA.collectionCode(c,collectionFor(c)),c.catalogStatus]
       .filter(Boolean).join(' · ');
-    const [front,back]=await Promise.all([viewMode!=='Back'?cardCanvas(c,{rounded:true}):null,viewMode!=='Front'?backCanvas():null]);
+    const [front,back]=await Promise.all([viewMode!=='Back'?cardCanvas(c,{rounded:true}):null,viewMode!=='Front'?backCanvas(null,state,c):null]);
     if(seq!==viewFrame)return;
     if(front){
       const ctx=$('viewFrontCanvas').getContext('2d');

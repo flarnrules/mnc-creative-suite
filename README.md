@@ -1,6 +1,8 @@
 # MNC Creative Suite for GitHub Pages
 
-The v0.10.16 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Season cards can be created without artwork. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
+The v0.10.17 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Season cards can be created without artwork. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
+
+**v0.10.17 – rules card:** Set Organizer → **Create rules card** opens the editable, double-sided quick-start reference. Save it to the active set: one unnumbered insert per pack, standard stock, no artwork required. Its reverse contains the special-play rules, while the collectible cards retain the shared set back. Use **Edit rules card** to revise the wording or download either side as PNG. The default follows Game & Set and keeps the Mega allowance a playtest decision. See [release notes](RELEASE-v0.10.17.md).
 
 **v0.10.16 – flexible footer editing:** select a footer element in Layout Designer, choose **Unlock footer for this card only**, then use the Text/Size −/+ controls or drag its handles. Unlocking preserves the current appearance and copies it to the current card instead of resetting the layout. Corner handles resize lettering as well as its box; side handles adjust space. An existing independent footer in automatic placement becomes freely editable on the first deliberate resize. The shared Character and project footer editors use the same controls; saving a shared default updates linked cards only.
 

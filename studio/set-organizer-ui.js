@@ -31,8 +31,13 @@
   toolbar.append(search,filters,size,rematch);
   const body=el('div',undefined,'tool-scroll so-scroll'),grid=el('div',undefined,'so-grid');body.append(grid);
   const bottom=el('div',undefined,'so-bottom panel'),rulesBox=el('div',undefined,'so-rules'),printInfo=el('div',undefined,'so-print-info'),actions=el('div',undefined,'buttonbar so-print-actions');
-  const ruleButton=btn('Link rules insert',()=>chooseCard(null)),openRules=btn('Edit insert',()=>openCard(cardById(config()?.rulesId),0)),newRules=btn('Create insert',()=>run(()=>createFor(null)));
-  rulesBox.append(el('strong','Rules insert'),ruleButton,openRules,newRules);
+  const ruleCount=el('strong','Rules card · one per pack');
+  const ruleButton=btn('Link existing insert',()=>chooseCard(null)),openRules=btn('Edit rules card',()=>{
+    const c=cardById(config()?.rulesId);
+    if(globalThis.MNC_RULES_CARD?.is(c))void window.MNC_RULES_UI?.open(c,{link:true});
+    else openCard(c,0);
+  }),newRules=btn('Create rules card',()=>run(()=>createFor(null)),'accent-btn');
+  rulesBox.append(ruleCount,newRules,openRules,ruleButton);
   const extra=btn('+ Secret slot',()=>run(addSecret)),sync=btn('Refresh slot metadata',()=>run(syncMetadata)),
     queue=btn('Build print sheets',()=>run(buildQueue),'accent-btn'),openQueue=btn('Open Print Sheets',()=>tab('production')),
     maps=btn('Download collation maps',()=>run(exportMaps)),proof=btn('Build 3-sheet test',()=>run(buildTest));
@@ -108,7 +113,11 @@
       saveButton.disabled=!counts.linked;proof.disabled=counts.linked<1;
       if(cfg){
         const plan=cfg.plans[cfg.count],rules=lookup.get(cfg.rulesId);
-        ruleButton.textContent=rules?'Change: '+rules.title:'Link rules insert';openRules.hidden=!rules;newRules.hidden=!!rules;
+        ruleCount.textContent='Rules card · '+plan.stats.ruleInserts+' copies (one per pack)';
+        const generated=globalThis.MNC_RULES_CARD?.is(rules);
+        ruleButton.textContent=rules?'Change insert':'Link existing insert';
+        openRules.hidden=!rules;openRules.textContent=generated?'Edit rules card':'Edit existing insert';
+        newRules.hidden=!!generated;newRules.textContent=rules?'Use quick-start rules':'Create rules card';
         const issues=M.blockers(p);
         printInfo.textContent=plan.stats.packs+' packs · '+plan.stats.sheets+' sheets ('+plan.stats.standardSheets+' plain, '+plan.stats.holoSheets+' holo) · '+(plan.sheets.length*2)+' duplex pages. '+(M.queueMatches(p)?'Queue matches plan.':issues.length?issues.length+' production checks remaining.':'Ready to build queue.');
         queue.title=issues.length?issues.slice(0,4).join('\n'):'Replace the queue with the verified plan';queue.disabled=!!issues.length;sync.disabled=!counts.linked;
@@ -150,7 +159,7 @@
     const msg=el('p',undefined,'muted tiny');msg.setAttribute('role','status');
     const selected=M.rows(project).filter(r=>r.number!==number&&r.cardId).map(r=>cardById(r.cardId)?.slotCopy?.sourceId||r.cardId),used=new Set(selected);
     if(row&&config()?.rulesId)used.add(config().rulesId);
-    const cards=M.pile(project).filter(c=>!used.has(c.id));
+    const cards=M.pile(project).filter(c=>!used.has(c.id)&&(!row||!globalThis.MNC_RULES_CARD?.is(c)));
     const index=MNC_SEARCH.index(cards,[{read:c=>c.title,weight:1.5},{read:c=>M.cardLabel(c),weight:1.1},{read:c=>c.collectorNumber+' '+M.cardNumber(c)},{read:c=>c.id},{read:c=>c.film||''}]);
     let results=[],buttons=[],cursor=0,turn=0;
     function choose(c){
@@ -239,6 +248,11 @@
   }
   async function createFor(row){
     const project=state;let r=row?rowNow(row.number):null;
+    if(!row){
+      if(!config())throw Error('Load a production plan before linking a rules card.');
+      if(!window.MNC_RULES_UI)throw Error('Rules editor unavailable; reload the suite.');
+      await window.MNC_RULES_UI.open(null,{link:true});return;
+    }
     if(r&&r.cardId&&cardById(r.cardId)){openCard(cardById(r.cardId),r.number);return;}
     if(r&&!r.title){
       const name=prompt(M.label(r)+' — card name');if(!name?.trim())return;
@@ -292,7 +306,9 @@
     message('Secret slot '+M.pad(cfg.count)+'/100 added. Link or create a Meme item.'); 
   }
   async function checkArt(project,cards){
-    const unique=[...new Set(cards.map(c=>c.sourceAssetId))],bad=[];
+    // The rules reference and Season face are canvas-generated. Verify
+    // real required images (including Season's enabled holo imprints) only.
+    const unique=[...new Set(cards.flatMap(c=>globalThis.MNC_RULES_CARD?.printAssetIds(c)??[c?.sourceAssetId||'']))],bad=[];
     for(let i=0;i<unique.length;i+=4){
       const results=await Promise.all(unique.slice(i,i+4).map(async id=>{const a=artById(id);return a&&await imgLoad(assetURI(a))?null:id||'(unassigned artwork)';}));
       bad.push(...results.filter(Boolean));

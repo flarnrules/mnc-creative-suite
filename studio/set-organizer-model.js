@@ -313,6 +313,7 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
     const cfg=p.setOrganizerProduction,old=r.cardId&&byId(p,r.cardId);
     const sourceId=source?.slotCopy?.sourceId||source?.id;
     if(source&&rows(p).some(x=>x.number!==r.number&&((byId(p,x.cardId)?.slotCopy?.sourceId||x.cardId)===sourceId)))throw Error('This source card is already assigned to a different slot. Duplicate it explicitly if both versions are wanted.');
+    if(source&&globalThis.MNC_RULES_CARD?.is(source))throw Error('The rules reference is not a numbered collectible.');
     if(source&&cfg?.rulesId===sourceId)throw Error('This card is already the rules insert.');
     let c=null;
     if(source){
@@ -422,7 +423,10 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
       if(!g||g.kind!=='mega'||g.arrangement!=='horizontal'||g.memberIds.length!==mega.length||g.memberIds.some((id,i)=>id!==cs[i]?.id))out.push('The three Mega slots must be the left, middle and right of the same complete linked assembly.');
     }
     const rule=p.cards.find(c=>c.id===config.rulesId);
-    if(!rule||used.has(rule.id)||!hasArtwork(p,rule))out.push('Link a separate rules insert with artwork.');
+    if(!rule||used.has(rule.id))out.push('Create or link a separate rules card (one per pack).');
+    else if(globalThis.MNC_RULES_CARD?.is(rule)){
+      for(const issue of MNC_RULES_CARD.issues(rule))out.push('Rules card — '+issue);
+    }else if(!hasArtwork(p,rule))out.push('The linked rules insert needs artwork, or create a generated rules card.');
     return out;
   }
   function sheets(p){

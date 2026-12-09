@@ -1059,9 +1059,12 @@ function renderCardList() {
     if(asset){thumb.src=assetURI(asset)||'';thumb.alt='';thumb.loading='lazy';}
     const labels=document.createElement('span');
     const variant=c.characterCategory==='Creature'?c.characterType:!c.characterCategory?type:'';
-    labels.innerHTML=`<b>${safe(c.title)}</b><span>${safe([c.family,c.characterCategory,variant,MNC_ASSEMBLY.partLabel(c),c.slotCopy?(c.slotCopy.number?'Set copy #'+c.slotCopy.number:'Previous set copy'):c.catalogStatus].filter(Boolean).join(' · '))}</span>`;
+    labels.innerHTML=`<b>${safe(c.title)}</b><span>${safe([globalThis.MNC_RULES_CARD?.is(c)?'Rules insert':c.family,c.characterCategory,variant,MNC_ASSEMBLY.partLabel(c),c.slotCopy?(c.slotCopy.number?'Set copy #'+c.slotCopy.number:'Previous set copy'):c.catalogStatus].filter(Boolean).join(' · '))}</span>`;
     row.append(thumb,labels);
     row.onclick=()=>{
+      if(globalThis.MNC_RULES_CARD?.is(c)&&window.MNC_RULES_UI){
+        void MNC_RULES_UI.open(c,{link:state.setOrganizerProduction?.rulesId===c.id});return;
+      }
       currentId=c.id;
       if(compactWorkspace?.matches)showStudioCards(false);
       $('rightPane')?.scrollTo(0,0);refreshStudio();
@@ -1200,6 +1203,11 @@ async function drawCard(c,cv,{foil=false,recipe=null,rounded=false,onLayout,onLa
      const r=MNC_OUTER_BORDER.assemblyRect(c,MNC_LAYOUT.full());
      cut.roundRect(r.x,r.y,r.w,r.h,cardCutRadius(c));
      ctx.clip(cut);
+   }
+   // Generated rules faces are complete text layouts, not artwork layers.
+   if(globalThis.MNC_RULES_CARD?.is(c)){
+     MNC_RULES_CARD.paint(ctx,c,'front');onLayout?.([]);
+     return;
    }
    const scene=cardScene(ctx,c,{foil,recipe,includeImprint});
    if(onLayout)onLayout(scene.inspect());
@@ -1386,7 +1394,10 @@ function clipArtwork(ctx,path,mask){
    ctx.clip(reverse,'evenodd');
  }
 }
-async function backCanvas(regNumber=null,project=state){
+async function backCanvas(regNumber=null,project=state,card=null){
+  // Keep the set's shared back for every collectible. Calibration numbering
+  // still takes precedence when the user explicitly selects that proof mode.
+  if(regNumber==null&&globalThis.MNC_RULES_CARD?.is(card))return MNC_RULES_CARD.canvas(card,'back');
   const designed=project.backMode==='designed'?backs.active(project):null;
   if(designed)return window.MNC_renderBackDesign(designed,project);
 
@@ -1669,9 +1680,9 @@ async function exportPDF(){
           const reg=project.backMode==='calibration'?source+1:null;
           const cache=back?backCache:frontCache;
           const slit=printCutMode(sheet)==='slit';
-          const key=(slit?'slit|':'gaps|')+(back?reg:c.id+'|'+(project.includeFinishPreview?sheet.finish:'Standard'));
+          const key=(slit?'slit|':'gaps|')+(back?(globalThis.MNC_RULES_CARD?.backKey(c,reg)??reg):c.id+'|'+(project.includeFinishPreview?sheet.finish:'Standard'));
           if(!cache.has(key)){
-            const canvas=back?await backCanvas(reg,project):await cardCanvas(c,finishOptions(sheet,c,project));
+            const canvas=back?await backCanvas(reg,project,c):await cardCanvas(c,finishOptions(sheet,c,project));
             // Separate cache keys retain the original raster for gapped sheets.
             cache.set(key,pdf.imageFromCanvas(slit?paddedPrintCanvas(canvas):canvas));
           }
