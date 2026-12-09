@@ -97,6 +97,9 @@ globalThis.MNC_FRONT = (() => {
   function creditLayoutSettings(value){
     const v=value||{},out={enabled:v.enabled===true,autoFit:v.autoFit!==false,autoFitExplicit:v.autoFitExplicit===true,align:['left','center','right'].includes(v.align)?v.align:'left',verticalAlign:['top','center','bottom'].includes(v.verticalAlign)?v.verticalAlign:'center',gap:Number.isFinite(v.gap)?clampNumber(v.gap,0,24):2,width:Number.isFinite(v.width)?clampNumber(v.width,80,400):216};
     if(Number.isFinite(v.size))out.size=clampNumber(v.size,7,48);
+    // Opt-in only. Older cards retain their original rendering and size.
+    if(v.freeform===true)out.freeform=true;
+    if(Number.isFinite(v.textScale)&&v.textScale!==1)out.textScale=clampNumber(v.textScale,.25,4);
     if(Object.hasOwn(styleByFont,v.font))out.font=v.font;
     if(['normal','bold','italic','bold-italic'].includes(v.style))out.style=v.style;
     if(hex(v.color))out.color=v.color;
@@ -164,7 +167,7 @@ globalThis.MNC_FRONT = (() => {
     if(standard&&card.nameplate==='outline'&&options.plateStrokeWidth===undefined)layout.plateStrokeWidth=4;
     // Existing Movie cards may predate compact credit settings. Center the
     // complete credit stack against the set badge, not its old bottom baseline.
-    if(autoFooter(card,layout)){
+    if(autoFooter(card,layout)&&!layout.creditLayout?.freeform){
       layout.creditLayout=creditLayoutSettings({...layout.creditLayout,enabled:true,verticalAlign:'center',width:Math.min(220,layout.creditLayout?.width??216)});
     }
     layout.typeIcon=typeIconSize(card);
@@ -279,6 +282,39 @@ globalThis.MNC_FRONT = (() => {
         numberSpace:(from.text?.number?.size??36)+5};
     }
     editCardFields(card,{collectionFooterMode:mode});
+  }
+
+  // Freeze the rendered footer, not the template's rectangles. Keep the
+  // adaptive text-fitting rules, but allow explicit geometry to take priority.
+  // No project default, non-footer layer, card content, or art is altered.
+  function unlockFooter(card,measuredLayers){
+    const before=values(card),linked=usesSharedFooter(card);
+    const ids=new Set([...footerLayers(footerMode(card)),'episodeBadge']);
+    const snapshot=(measuredLayers||[]).filter(l=>ids.has(l.id)&&l.rect&&
+      ['x','y','w','h'].every(k=>Number.isFinite(l.rect[k]))&&l.rect.w>0&&l.rect.h>0)
+      .map(l=>[l.id,{x:l.rect.x,y:l.rect.y,w:l.rect.w,h:l.rect.h}]);
+    if(!snapshot.length)return false;
+    if(linked)setFooterMode(card,'custom',{copyShared:true});
+    editable(card).creditLayout=creditLayoutSettings({...before.creditLayout,freeform:true});
+    for(const [id,rect] of snapshot)Object.assign(MNC_LAYOUT.layerEdit(card,id),rect);
+    return true;
+  }
+
+  // The compact credits and badge type use fit-to-box painting instead of
+  // the normal scene transform. Scale their actual lettering when a corner
+  // handle or the quick size buttons scale the box; legacy text already
+  // scales with its normal layer transform.
+  function scaleFooterText(card,original,id,scale){
+    if(!Number.isFinite(scale)||scale<=0)return;
+    const source=values(original),target=editable(card);
+    if(id==='artist'&&source.creditLayout?.enabled){
+      target.creditLayout=creditLayoutSettings({...values(card).creditLayout,
+        textScale:(source.creditLayout.textScale??1)*scale});
+    }else if(id==='badgeNumber'||id==='badgeCode'){
+      const key=id==='badgeNumber'?'badgeNumberSize':'badgeCodeSize';
+      target.footerTreatment={...footerTreatment(values(card).footerTreatment),
+        [key]:clampNumber(footerTreatment(source.footerTreatment)[key]*scale,7,144)};
+    }
   }
 
   function effective(card) {
@@ -508,7 +544,9 @@ globalThis.MNC_FRONT = (() => {
     return {x:42,y:1008-h,w:CW-84,h,mid:1008-h/2};
   }
   function autoFooterGeometry(c,id){
-    return ['artist','setBadge','badgeRarity','badgeIcon','badgeCode','badgeNumber','footerLine','footerBacking','episodeBadge'].includes(id)&&autoFooter(c);
+    if(!['artist','setBadge','badgeRarity','badgeIcon','badgeCode','badgeNumber','footerLine','footerBacking','episodeBadge'].includes(id))return false;
+    const layout=values(c);
+    return !layout.creditLayout?.freeform&&autoFooter(c,layout);
   }
   function compactCreditBox(c,layout=values(c)){
     const cfg=layout.creditLayout;
@@ -519,7 +557,8 @@ globalThis.MNC_FRONT = (() => {
     return {x:42,y:badge.y,w:cfg.width,h:badge.h};
   }
   function attributionBox(c,at) {
-    const compact=compactCreditBox(c);if(compact)return compact;
+    const compact=compactCreditBox(c);
+    if(compact)return values(c).creditLayout?.freeform?MNC_LAYOUT.geometry(c,'artist',compact):compact;
     const block=attributionLayout(c,at);
     return {x:block.x,y:block.top,w:block.width,h:block.baseline-block.top+10};
   }
@@ -544,7 +583,8 @@ globalThis.MNC_FRONT = (() => {
       const rows=block.rows.map(row=>{
         const base=style(c,row.id,{size:Math.min(automatic?12:14,textFields[row.id][2]),weight:400,family:'system-ui',color:row.id==='film'||row.id==='episode'?muted:ink});
         const font=styleByFont[cfg.font]||base.family,weight=cfg.style?(cfg.style.includes('bold')?700:400):base.weight,italic=cfg.style?cfg.style.includes('italic'):base.italic;
-        return {text:[row.label,row.name].filter(Boolean).join(' '),label:row.label,name:row.name,size:cfg.size??base.size,font,weight,italic,color:cfg.color||base.color,explicitColor:!!(cfg.color||effective(c).text?.[row.id]?.color)};
+        const size=cfg.textScale?clampNumber((cfg.size??base.size)*cfg.textScale,7,48):cfg.size??base.size;
+        return {text:[row.label,row.name].filter(Boolean).join(' '),label:row.label,name:row.name,size,font,weight,italic,color:cfg.color||base.color,explicitColor:!!(cfg.color||effective(c).text?.[row.id]?.color)};
       });
       const heights=rows.map(row=>row.size*1.15),natural=heights.reduce((a,b)=>a+b,0)+gap*Math.max(0,rows.length-1);
       const fit=Math.min(1,Math.max(1,r.h-2*pad)/Math.max(1,natural)),height=natural*fit;
@@ -656,9 +696,11 @@ globalThis.MNC_FRONT = (() => {
   function characterDivider(card,creditAt){
     const layout=values(card);
     if(!hasCharacterFooter(card,layout)&&!(hasAlignedFooter(card,layout)&&badgeActive(layout)))return null;
-    if(autoFooter(card,layout)){const band=footerBand(card,layout),base={x:42,y:band.y-8,w:CW-84,h:4};return {base,rect:base};}
+    if(autoFooter(card,layout)){const band=footerBand(card,layout),base={x:42,y:band.y-8,w:CW-84,h:4};
+      return {base,rect:layout.creditLayout?.freeform?MNC_LAYOUT.geometry(card,'footerLine',base):base};}
     const base={x:42,y:929,w:CW-84,h:6};
     const rect=MNC_LAYOUT.geometry(card,'footerLine',base);
+    if(layout.creditLayout?.freeform)return {base,rect};
     const tops=badgeActive(layout)?[MNC_LAYOUT.geometry(card,'setBadge',badgeBase(layout,card)).y]:['footer','number','setIcon'].map(id=>MNC_LAYOUT.geometry(card,id,alignedBox(card,layout,id)).y);
     const credit=MNC_LAYOUT.geometry(card,'artist',attributionBox(card,creditAt));
     const badge=episodeBadgeBox(card);
@@ -985,6 +1027,6 @@ globalThis.MNC_FRONT = (() => {
   return {groups,textFields,settings,editable,effective,offset,box,style,textOffset,draw,paintNameplate,drawCredit,creditLabel,
     addHeader,centerHeader,centeredHeaderGeometry,attributionBox,addCollection,footerReserve,numberBox,collectionIconBox,typeIconBox,drawTypeIcon,
     footerMode,usesSharedFooter,isSharedFooterLayer,hasAlignedFooter,sharedFooterSettings,footerSettingsFor,startingFooterMode,
-    setFooterMode,footerLayers,creditLayoutSettings,autoFooter,autoFooterGeometry,footerBand,compactCreditBox,characterDivider,addFooterDivider,footerTreatment,addFooterBacking,rarityKind,drawRarity,drawCardRarity,badgeActive,badgeBase,badgeBoxes,
+    setFooterMode,unlockFooter,scaleFooterText,footerLayers,creditLayoutSettings,autoFooter,autoFooterGeometry,footerBand,compactCreditBox,characterDivider,addFooterDivider,footerTreatment,addFooterBacking,rarityKind,drawRarity,drawCardRarity,badgeActive,badgeBase,badgeBoxes,
     episodeBadgeBox,drawEpisodeBadge,wrap,values,hex,mix,tone,surfaceText,emojiFont};
 })();

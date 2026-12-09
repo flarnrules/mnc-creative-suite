@@ -288,7 +288,8 @@ main:has(#layoutDesigner.active) {
 .ld-selection[data-shared="true"] .ld-handle {display: none;}
 .ld-selection[data-layer="art"] .ld-handle-edge,
 .ld-selection[data-layer="movieMembers"] .ld-handle-edge,
-.ld-selection[data-layer="seasonGrid"] .ld-handle-edge {display: block;}
+.ld-selection[data-layer="seasonGrid"] .ld-handle-edge,
+.ld-selection[data-footer-edges="true"][data-shared="false"] .ld-handle-edge {display: block;}
 .ld-handle[data-handle="n"], .ld-handle[data-handle="s"] {
   left: 50%;
   width: 26px;

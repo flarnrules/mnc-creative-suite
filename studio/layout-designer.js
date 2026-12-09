@@ -137,6 +137,7 @@
     if(!selection.hidden){
       selection.dataset.layer=layer.id;
       selection.dataset.shared=String(!!shared);
+      selection.dataset.footerEdges=String(footerParts.includes(layer.id)&&!['badgeIcon','badgeRarity','setIcon','footerRarity'].includes(layer.id));
       selection.dataset.joined=String(!!join);
       selection.dataset.edges=edges.join(' ');
       let {x,y,w,h}=layer.rect;
@@ -347,11 +348,17 @@
 
   function setGeometry(card,layer,patch){
     if(layer.id==='border'&&MNC_OUTER_BORDER.joinPlacement(card)||MNC_FOIL_IMPRINTS.get(card,layer.id)?.target)return;
+    if(front.isSharedFooterLayer(card,layer.id))return;
+    const footer=footerParts.includes(layer.id);
+    // An independent footer can still use the automatic compact template.
+    // Its first deliberate move/resize must stop auto placement snapping it back.
+    if(footer&&!front.usesSharedFooter(card)&&!front.values(card).creditLayout?.freeform)
+      front.unlockFooter(card,layers);
     const before=layer.id==='art'?model.geometry(card,'art',layer.base):null;
     const edit=model.layerEdit(card,layer.id);
     for(const [axis,v] of Object.entries(patch)){
       const value=model.bounded(axis,Math.round(v));
-      if(value===Math.round(layer.base[axis]))delete edit[axis];
+      if(!footer&&value===Math.round(layer.base[axis]))delete edit[axis];
       else edit[axis]=value;
     }
     model.cleanLayer(card,layer.id);
@@ -371,7 +378,7 @@
         const control=input(row,label,Math.round(layer.rect[axis]),(card,value)=>{
           const known=layers.find(item=>item.id===layer.id)||layer;
           setGeometry(card,known,{[axis]:value===''?known.base[axis]:value});
-        },{type:'number',min:model.bounded(axis,-10000),max:model.bounded(axis,10000)});
+        },{type:'number',min:model.bounded(axis,-10000),max:model.bounded(axis,10000),refresh:footerParts.includes(layer.id)});
         control.dataset.coordinate=axis;
       }
     }
@@ -388,6 +395,9 @@
     foot.append(lock);
     action(foot,'Reset placement',()=>change(card=>{
       if(!model.get(card,layer.id))return;
+      if(footerParts.includes(layer.id)&&front.values(card).creditLayout?.freeform){
+        clearFooterGeometry(card,[layer.id]);return;
+      }
       setGeometry(card,layer,layer.base);
     },{sync:true}));
     host.append(foot);
@@ -998,7 +1008,6 @@
       const character=front.footerMode(card)==='character';
       host.append(node('p','Style and placement follow the '+(character?'Character':'project')+' footer default. Content can be edited here.','ld-muted'));
       if(!typeDraft)action(host,character?'Edit Character footer default':'Edit project footer default',()=>window.MNC_editSharedFooter(MNC_TYPE_DESIGN.idFor(card),layer.id,card));
-      action(host,'Make a copy for this card only',()=>change(c=>front.setFooterMode(c,'custom',{copyShared:true}),{sync:true}));
       if(card.frontLayout?.independentFooter)action(host,'Restore previous independent footer',()=>change(c=>front.setFooterMode(c,'custom'),{sync:true}));
     }else{
       host.append(node('p','This footer layout is independent.','ld-muted'));
@@ -1138,6 +1147,43 @@
     if(value===''||value===undefined)delete cfg[key];else cfg[key]=value;
     front.editable(c).creditLayout=front.creditLayoutSettings(cfg);
   }
+  function unlockFooterHere(){
+    change(c=>{
+      if(front.unlockFooter(c,layers))message(typeDraft?'Footer draft unlocked. Drag or resize each element.':'Footer unlocked for this card. The shared default is unchanged.');
+    },{sync:true});
+  }
+  function resizeFooterStep(layer,direction){
+    change(c=>{
+      const prior=deep(c);
+      const r=front.values(c).creditLayout?.freeform?model.geometry(c,layer.id,layer.base):layer.rect;
+      const scale=direction>0?1.12:1/1.12;
+      if(!Number.isFinite(r.w)||!Number.isFinite(r.h)||r.w<=0||r.h<=0)return;
+      // Grow the left credits to the right/up, keeping them on the card.
+      // Other elements scale about their current center.
+      const w=model.bounded('w',r.w*scale),h=model.bounded('h',r.h*scale);
+      const rect={x:layer.id==='artist'?r.x:r.x+(r.w-w)/2,
+        y:layer.id==='artist'?r.y+r.h-h:r.y+(r.h-h)/2,w,h};
+      setGeometry(c,layer,rect);
+      front.scaleFooterText(c,prior,layer.id,Math.min(w/r.w,h/r.h));
+    },{sync:true});
+  }
+  function footerQuickControls(layer,card){
+    if(!footerParts.includes(layer.id))return;
+    const linked=front.isSharedFooterLayer(card,layer.id);
+    const host=fields(linked?'Footer locked to default':'Resize footer element');
+    if(linked){
+      action(host,'Unlock footer for this card only',unlockFooterHere,'accent-btn');
+      host.append(node('p','Keep the current footer appearance and edit its pieces independently. Other cards and the saved default are unchanged.','ld-muted'));
+      return;
+    }
+    const free=front.values(card).creditLayout?.freeform;
+    if(!free)action(host,'Unlock placement',unlockFooterHere);
+    const text=['artist','badgeCode','badgeNumber','footer','number'].includes(layer.id);
+    const buttonRow=pair(host);
+    action(buttonRow,text?'Text −':'Size −',()=>resizeFooterStep(layer,-1));
+    action(buttonRow,text?'Text +':'Size +',()=>resizeFooterStep(layer,1),'accent-btn');
+    host.append(node('p',text?'Corner handles resize the lettering and its box. Side handles change the available space.':'Drag to move. Use the handles or Size − / + to resize this element.','ld-muted'));
+  }
   function clearFooterGeometry(c,ids){
     for(const id of ids){const e=c.layoutDesign?.layers?.[id];if(!e)continue;for(const k of ['x','y','w','h'])delete e[k];model.cleanLayer(c,id);}
   }
@@ -1149,19 +1195,23 @@
       action(row,label,()=>editLayer(id,{scroll:true}));
     }
     if(!front.badgeActive(front.values(card)))return;
-    const automatic=front.autoFooter(card);
-    input(host,'Automatic compact alignment',automatic,(c,v)=>{patchCredit(c,'autoFit',v);patchCredit(c,'autoFitExplicit',v);if(v){patchCredit(c,'enabled',true);patchCredit(c,'verticalAlign','center');}},{type:'checkbox',refresh:true});
-    if(automatic)host.append(node('p','The footer grows only when additional credits need room. Saved manual positions are retained but inactive until automatic mode is switched off.','ld-muted'));
+    const automatic=front.autoFooter(card)&&!front.values(card).creditLayout?.freeform;
+    input(host,'Automatic compact alignment',automatic,(c,v)=>{
+      if(!v){front.unlockFooter(c,layers);return;}
+      patchCredit(c,'freeform',false);patchCredit(c,'autoFit',true);patchCredit(c,'autoFitExplicit',true);
+      patchCredit(c,'enabled',true);patchCredit(c,'verticalAlign','center');
+    },{type:'checkbox',refresh:true});
+    if(automatic)host.append(node('p','Automatic alignment fits the footer to the credit list. Unlock placement or resize any footer element to keep the current positions and edit freely.','ld-muted'));
     action(host,'Center all three vertically',()=>change(c=>{
       const badge=layers.find(l=>l.id==='setBadge'),number=layers.find(l=>l.id==='badgeNumber'),credits=layers.find(l=>l.id==='artist');if(!badge||!number||!credits)return;
       const mid=badge.rect.y+badge.rect.h/2;
-      patchCredit(c,'autoFit',false);
+      front.unlockFooter(c,layers);
       setGeometry(c,number,{x:(CW-number.rect.w)/2,y:mid-number.rect.h/2});
       setGeometry(c,credits,{y:mid-credits.rect.h/2});patchCredit(c,'verticalAlign','center');patchFooter(c,'badgeNumberAlign','center');
     },{sync:true}));
     action(host,'Apply compact aligned footer…',()=>{
       if(!confirm('Reset placement of credits, number, badge, its cells and divider to the compact layout? Text and card data are retained.'))return;
-      change(c=>{front.editable(c).creditLayout=front.creditLayoutSettings({...front.values(c).creditLayout,enabled:true,autoFit:true,autoFitExplicit:true,width:216,verticalAlign:'center',gap:2});
+      change(c=>{front.editable(c).creditLayout=front.creditLayoutSettings({...front.values(c).creditLayout,freeform:false,enabled:true,autoFit:true,autoFitExplicit:true,width:216,verticalAlign:'center',gap:2});
         patchFooter(c,'badgeSize',72);patchFooter(c,'badgeNumberSize',23);patchFooter(c,'badgeNumberAlign','center');
         clearFooterGeometry(c,['artist','badgeNumber','setBadge','badgeRarity','badgeIcon','badgeCode','footerLine']);
       },{sync:true});
@@ -1175,10 +1225,11 @@
     input(host,'Line spacing (px)',cfg.gap,(c,v)=>patchCredit(c,'gap',v===''?3:v),{type:'number',min:0,max:24,refresh:true});
     input(host,'Font',cfg.font||'',(c,v)=>patchCredit(c,'font',v),{choices:fonts,refresh:true});
     input(host,'Style',cfg.style||'',(c,v)=>patchCredit(c,'style',v),{choices:weights,refresh:true});
-    input(host,'Font size (blank = individual)',cfg.size??'',(c,v)=>patchCredit(c,'size',v),{type:'number',min:7,max:48,refresh:true});
+    input(host,'Font size (blank = individual)',cfg.size??'',(c,v)=>{patchCredit(c,'size',v);patchCredit(c,'textScale',1);},{type:'number',min:7,max:48,refresh:true});
+    if(cfg.textScale)host.append(node('p','Text scale: '+Math.round(cfg.textScale*100)+'% · use Text − / + above to resize the whole credit stack.','ld-muted'));
     input(host,'Text color',cfg.color||palette(card).ink,(c,v)=>patchCredit(c,'color',v),{type:'color',live:true});
     action(host,'Use individual / palette colors',()=>change(c=>patchCredit(c,'color',''),{sync:true}));
-    host.append(node('p','Automatic mode fits the credit stack and keeps its midpoint aligned with the badge. Switch to manual mode to resize or move the credit box.','ld-muted'));
+    host.append(node('p','Credits fit within their box. If the lettering is cramped, enlarge the box with its handles.','ld-muted'));
     if(editingSharedFooter()){geometryFields(layer);footerScopeActions(card,layer,false);}
   }
   function sharedFooterFields(layer,card) {
@@ -1328,6 +1379,7 @@
     if(!layer||!card)return;
     const imprint=MNC_FOIL_IMPRINTS.get(card,layer.id);
     if(imprint){for(const id of ['ldFillTab','ldMaskTab','ldEffectsTab'])$(id).hidden=true;$('ldPropertiesTab').hidden=false;$('ldPropertiesTab').setAttribute('aria-pressed','true');imprintFields(layer,card,imprint);return;}
+    if(mode==='properties'||front.isSharedFooterLayer(card,layer.id))footerQuickControls(layer,card);
     if(!typeDraft&&!editingSharedFooter()&&!layer.empty){
       const holo=fields('Holo imprint');action(holo,'Imprint on '+layer.label,()=>window.MNC_openFoilForLayer?.(card,layer.id));
       const candidates=state.assets.filter(a=>/foil imprint|holo|foil texture/i.test([a.kind,a.title,a.originalFilename].filter(Boolean).join(' '))&&assetURI(a));
@@ -1354,10 +1406,6 @@
       const description=node('p',character?'This card uses the Character footer.':'This footer follows the shared layout.','ld-muted');
       host.append(description);
       if(!typeDraft)action(host,character?'Edit Character footer':'Edit project footer default',()=>window.MNC_editSharedFooter(MNC_TYPE_DESIGN.idFor(card),layer.id,card));
-      action(host,'Make a copy for this card only',()=>{
-        change(c=>front.setFooterMode(c,'custom',{copyShared:true}),{sync:true});
-        message('Footer copied. Edits apply to '+(typeDraft?'this design.':'this card.'));
-      });
       if(card.frontLayout?.independentFooter)action(host,'Restore previous independent footer',()=>change(c=>front.setFooterMode(c,'custom'),{sync:true}));
       if(character)action(host,'Link to project footer default',()=>change(c=>front.setFooterMode(c,'shared'),{sync:true}));
       else if(card.family==='Character')action(host,'Link to Character footer default',()=>change(c=>front.setFooterMode(c,'character'),{sync:true}));
@@ -1504,22 +1552,27 @@
     drag.changed=true;
     const prior=deep(card);
     setGeometry(card,layer,delta);
+    if(handle&&handle.length===2&&footerParts.includes(layer.id))
+      front.scaleFooterText(card,drag.before,layer.id,Math.min(delta.w/layer.rect.w,delta.h/layer.rect.h));
     MNC_ASSEMBLY.propagate(state,card,prior);
     repaint();
   }
 
   function finishDrag(event,cancel=false){
     if(drag?.id!==event.pointerId)return;
-    const {card,before,changed}=drag;
+    const {card,before,changed,layer}=drag;
     const dragPrior=deep(card);
     drag=null;
     if(!changed)return;
     if(cancel){
       if(before.layoutDesign)card.layoutDesign=before.layoutDesign;
       else delete card.layoutDesign;
+      // A footer resize can also change its font scale and placement mode.
+      if(before.frontLayout)card.frontLayout=before.frontLayout;
+      else delete card.frontLayout;
       MNC_ASSEMBLY.propagate(state,card,dragPrior);
     }else checkpoint(card,before);
-    repaint();
+    repaint(footerParts.includes(layer.id));
   }
 
   function moveLayer(delta){
@@ -1959,7 +2012,7 @@
     if(movement&&layer&&layer.id!=='background'&&!front.isSharedFooterLayer(current(),layer.id)&&!(layer.id==='border'&&MNC_OUTER_BORDER.joinPlacement(current()))){
       event.preventDefault();
       const [axis,amount]=movement;
-      change(c=>setGeometry(c,layer,{[axis]:layer.rect[axis]+amount}));
+      change(c=>setGeometry(c,layer,{[axis]:layer.rect[axis]+amount}),{sync:footerParts.includes(layer.id)});
     }else if(event.key==='Enter'){
       event.preventDefault();
       showPane('edit');
