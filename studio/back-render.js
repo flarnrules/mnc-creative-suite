@@ -125,6 +125,18 @@
           else ctx.lineTo(point.x*w,point.y*h);
         }
         ctx.closePath();break;
+      case 'martini': {
+        // A single closed silhouette: V-shaped bowl, stem and flat foot.
+        // Normalized to the existing layer box. Canvas geometry (not a font)
+        // keeps all shape controls and print exports consistent.
+        const points=[[-.5,-.5],[.5,-.5],[.06,.02],[.06,.39],[.30,.39],[.30,.5],
+          [-.30,.5],[-.30,.39],[-.06,.39],[-.06,.02]];
+        for(const [i,[x,y]] of points.entries()){
+          if(i===0)ctx.moveTo(x*w,y*h);
+          else ctx.lineTo(x*w,y*h);
+        }
+        ctx.closePath();break;
+      }
       case 'rounded': ctx.roundRect(-w/2,-h/2,w,h,layer.radius);break;
       default: ctx.rect(-w/2,-h/2,w,h);
     }

@@ -14,6 +14,11 @@
 - Default footer is compact and understated: credit stack, centered collector number, square badge; rarity above left, set symbol above right, bold abbreviation spanning the bottom. Vertically center all three, omit absent fields, give long credit lists enough room and prioritize main content.
 - Card Designer is for card information; Layout Designer provides optional geometry and advanced styling. Progressive disclosure, minimal scrolling, and mobile touch targets matter.
 
+## Set-specific card backs
+- Each released set should have a distinct shared card back with a recognizable MNC family resemblance. Earlier set designs stay intact; use independent copied drafts to evolve the design and set symbol.
+- A set project owns its active shared back. New empty projects must not silently activate another set's selected back; explicitly saved, imported and curated copies preserve the back of their source set.
+- Back symbols must be editable native shapes where practical and use the same renderer for preview, PNG and print. Preserve every existing layer unless the user explicitly edits it.
+
 ## Verification
 - Compile modified JavaScript; test search ranking, typo tolerance, exact identifiers, empty results, keyboard and touch selection, and film record retention through artwork selection.
 - Test new-card defaults, older-card preservation, 0–12 credit lines, and real mobile layout/exports where available. Clearly distinguish automated checks from actual browser or print verification.

@@ -98,7 +98,7 @@
           if(object===editDesign())updateDesignOptions();
           else renderLayers();
           updateActiveStatus();
-        }else if(['visible','repeat','locked'].includes(valueKey))renderLayers();
+        }else if(['visible','repeat','locked','shape'].includes(valueKey))renderLayers();
         updateControlsVisibility();
         queueRender();
       });
@@ -112,10 +112,10 @@
 
   function activeMessage() {
     const active=backs.active(state);
-    if(state.backMode==='designed'&&active)return 'Shared back in use · '+backs.name(active);
+    if(state.backMode==='designed'&&active)return 'Set back in use · '+backs.name(active);
     if(state.backMode==='calibration')return 'Print mode · Calibration numbers';
-    if(state.backMode==='custom'&&state.customBack)return 'Shared back in use · Uploaded image';
-    return 'Shared back in use · Standard MNC back';
+    if(state.backMode==='custom'&&state.customBack)return 'Set back in use · Uploaded image';
+    return 'Standard MNC back · Set back not selected';
   }
 
   function updateActiveStatus() {
@@ -143,6 +143,7 @@
     $('backCenterX').disabled=$('backCenterY').disabled=!!layer?.locked;
     $('backLayerOutline').hidden=false;props.hidden=inspectorMode!=='properties';effects.hidden=inspectorMode!=='effects';$('backPropertiesTab').setAttribute('aria-pressed',String(inspectorMode==='properties'));$('backEffectsTab').setAttribute('aria-pressed',String(inspectorMode==='effects'));
     $('backShapeRadiusField').hidden=layer?.shape!=='rounded';
+    $('backSeparatePair').hidden=layer?.kind!=='shape'||!layer.repeat;
     $('backImageNotice').textContent=layer?.kind==='image'&&layer.assetId&&!window.MNC_backImageSource(layer,state)?
       'Image is unavailable. Choose a source or refresh project artwork.':'';
   }
@@ -163,7 +164,7 @@
       const title=document.createElement('strong');
       title.textContent=backs.layerName(layer);
       const details=document.createElement('span');
-      details.textContent=[backs.layerKinds[layer.kind],layer.repeat?'180° pair':'',layer.groupId?'Group: '+(layer.groupName||layer.groupId):'',layer.baseArt?'Base': '',layer.locked?'Locked':'',layer.visible?'':'Hidden'].filter(Boolean).join(' · ');
+      details.textContent=[layer.kind==='shape'&&layer.name.trim()?backs.shapeNames[layer.shape]||'Shape':backs.layerKinds[layer.kind],layer.repeat?'180° pair':'',layer.groupId?'Group: '+(layer.groupName||layer.groupId):'',layer.baseArt?'Base': '',layer.locked?'Locked':'',layer.visible?'':'Hidden'].filter(Boolean).join(' · ');
       select.append(title,details);
       select.onclick=()=>selectLayer(layer.id);
       const visibility=document.createElement('button');
@@ -293,7 +294,7 @@
     remember();
     state.activeBackDesignId=design.id;
     state.backMode='designed';
-    status.textContent='Using '+backs.name(design)+' on every card back.';
+    status.textContent='Using '+backs.name(design)+' as the shared back for this project.';
     changed();
   }
 
@@ -384,6 +385,18 @@
   $('backStartLogo').onclick=()=>createDesign('standard');
   $('backStartUpload').onclick=()=>createDesign('uploaded');
   $('backUse').onclick=()=>{const design=editDesign();if(design)useDesign(design);};
+  $('backSeparatePair').onclick=()=>{
+    const design=editDesign(),layer=editLayer();
+    if(!design||layer?.kind!=='shape'||!layer.repeat)return;
+    remember();
+    const copy=backs.separateShapePair(design,layer,uniqueId('L-',design.layers));
+    if(!copy)return;
+    // Select the physically lower shape so changing the bottom star is one step.
+    selectedId=copy.y>=layer.y?copy.id:layer.id;
+    checked.clear();
+    status.textContent='Pair separated. The lower shape is selected; change its Shape independently.';
+    changed();
+  };
   $('backPreviewPrint').onclick=()=>{
     const design=editDesign();
     if(!design)return;
@@ -485,7 +498,7 @@
       remember();design=backs.newDesign('blank',uniqueId('BACK-',state.backDesigns));design.name=uniqueName(asset.title||'Image back');state.backDesigns.push(design);state.backEditingId=design.id;
     }else{if(design.layers.some(l=>l.baseArt)&&!confirm('Replace the base image? Other layers remain unchanged.'))return;remember();}
     const layer=backs.baseLayer(design,id,uniqueId('L-',design.layers));selectedId=layer.id;
-    panel.dataset.mobilePane='controls';status.textContent='Base image ready. Use as shared back when finished.';changed();
+    panel.dataset.mobilePane='controls';status.textContent='Base image ready. Use as set back when finished.';changed();
   }
   $('backSetBase').onclick=()=>setBase($('backBaseAsset').value);
   $('backNewBase').onclick=()=>setBase($('backBaseAsset').value,true);

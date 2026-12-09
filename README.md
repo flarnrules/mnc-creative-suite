@@ -1,7 +1,14 @@
 # MNC Creative Suite for GitHub Pages
 
-The v0.10.14 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Season cards can be created without artwork. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
+The v0.10.15 browser edition opens to **Current Designs**. Pick a type and design, click **New card**, and pick an image in **Artwork**. Season cards can be created without artwork. Write the card in **Card Designer** and open **Foil Lab** from its preview. The landing page links to [MNCDB](https://flarnrules.github.io/mnc-db/).
 
+
+## v0.10.15 — Set-specific card backs
+
+- **Back Designer → Shape → Martini glass** adds a scalable native shape. Size, position, color, fill/outline, opacity, shadow, blend and rotation still work. Existing layers remain unchanged until explicitly edited.
+- **Separate 180° pair** converts a repeated shape into two independent layers at the original positions, preserving the rotation and effects. The lower shape is selected for editing; set Rotation to 0° if an upright glass is preferred.
+- **Use as set back** selects one shared back for the current set project. Starting a new empty project leaves the selected back unset; reused drafts can be edited independently. Save As, imported projects and curated set copies retain their own selected backs.
+- The offline desktop updater cumulatively supports v0.10.04–v0.10.14 and preserves named disk projects and prior releases. Existing private data remains local.
 
 ## v0.10.14 — Production copies, scoped defaults and movie layout
 
