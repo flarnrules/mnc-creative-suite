@@ -9,6 +9,7 @@ globalThis.MNC_LAYOUT = (() => {
     typeRule:'Shared type rule', ruleTitle:'Power name', timing:'Power timing', rule:'Power text',
     quote:'Quote', copyRule:'Content divider', footerPanel:'Footer panel', footerBacking:'Footer background & border', footerRarity:'Rarity symbol', setBadge:'Set Badge', badgeRarity:'Badge rarity', badgeIcon:'Badge set symbol', badgeCode:'Badge abbreviation', badgeNumber:'Card number', footerLine:'Footer divider',
     artist:'Credits & source', footer:'Set Abbrev', setIcon:'Set Symbol', number:'Card number',
+    rulesPanel:'Readable rules paper', rulesText:'Rules text & separate serial',
     foilImprint:'Foil pattern imprint', seasonMeta:'Season information', seasonGrid:'Season film scorecard',
     movieFilm:'Film details',
     movieEpisode:'Episode information',

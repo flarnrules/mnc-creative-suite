@@ -81,6 +81,152 @@
     return controls.prism.value===loadedFoilId?cardById(loadedFoilId):null;
   }
 
+  // Use the same Prism randomizer and raw-texture capture as the individual
+  // Add holo imprint workflow. Batch captures are serial, cancellable and
+  // skip every already-unique numbered background.
+  const rulesEditorButton=document.createElement('button'),rulesBatchButton=document.createElement('button'),rulesStopButton=document.createElement('button');
+  for(const b of [rulesEditorButton,rulesBatchButton,rulesStopButton]){b.type='button';b.hidden=true;}
+  rulesEditorButton.textContent='Edit rules wording';
+  rulesBatchButton.textContent='Generate missing rules holos';rulesBatchButton.className='accent-btn';
+  rulesStopButton.textContent='Stop after current';
+  imprintButton.after(rulesEditorButton,rulesBatchButton,rulesStopButton);
+  let rulesBatch=null,rulesCapture=null;
+  const R=globalThis.MNC_RULES_CARD;
+  async function holoDigest(image){
+    if(globalThis.crypto?.subtle){
+      const bytes=new TextEncoder().encode(image);
+      const digest=await crypto.subtle.digest('SHA-256',bytes);
+      return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+    }
+    let a=2166136261,b=0x9e3779b9;
+    for(let i=0;i<image.length;i++){const ch=image.charCodeAt(i);a=Math.imul(a^ch,16777619);b=Math.imul(b+ch,2246822519);}
+    return [image.length,a>>>0,b>>>0].map(n=>n.toString(16)).join('-');
+  }
+  function syncRulesActions(){
+    const card=loadedCard(),m=R?.master(state,card),linked=m&&R.linked(state)===m&&m.rulesInsert.version===2;
+    rulesEditorButton.hidden=!R?.is(card);
+    rulesBatchButton.hidden=!linked&&!rulesBatch;
+    rulesStopButton.hidden=!rulesBatch;
+    rulesEditorButton.disabled=!!rulesBatch;
+    let todo=0,problem='';
+    if(linked&&!rulesBatch){
+      try{
+        const entries=R.packCopies(state,m);
+        if(!entries.length||entries.some(x=>!x.card))problem='Open the rules editor and save the numbered copies first.';
+        else todo=R.batchPending(state,m).length;
+      }catch(e){problem=e.message;}
+    }
+    rulesBatchButton.textContent=rulesBatch?'Generating rules holos…':todo?'Generate '+todo+' missing rules holos':problem?'Prepare numbered rules first':'All rules holos ready';
+    rulesBatchButton.disabled=!!rulesBatch||!!imprintPending||!linked||!foilWebgl||!todo||!!problem;
+    rulesBatchButton.title=problem||'Randomize a separate saved background for each unfinished numbered rules copy. Existing finished copies remain unchanged.';
+    rulesStopButton.disabled=!!rulesBatch?.stop;
+    controls.prism.disabled=$('sendFoilCard').disabled=!!rulesBatch;
+    $('savePrismRecipe').disabled ||= !!rulesBatch;
+    imprintButton.disabled ||= !!rulesBatch;
+    imprintTarget.disabled ||= !!rulesBatch;
+    $('removeFoilImprint').disabled ||= !!rulesBatch;
+  }
+  rulesEditorButton.onclick=()=>{const c=loadedCard();if(R?.is(c)&&!rulesBatch)void window.MNC_RULES_UI?.open(c,{link:R.linked(state)===R.master(state,c)});};
+  rulesStopButton.onclick=()=>{if(rulesBatch){rulesBatch.stop=true;syncRulesActions();readyMessage('prism','Stopping after the current capture is saved…');}};
+  function settleRulesCapture(payload){
+    const c=rulesCapture;
+    if(!c||payload.request!==c.request)return false;
+    if(payload.revision!==c.revision||payload.cardId!==c.sourceId)return true;
+    clearTimeout(c.timer);rulesCapture=null;
+    if(payload.type==='mnc:foil-imprint-error')c.reject(Error(payload.message||'Foil capture failed.'));
+    else c.resolve(payload);
+    return true;
+  }
+  function randomRulesCapture(run,card){
+    return new Promise((resolve,reject)=>{
+      const request=++imprintRequest,revision=run.revision,sourceId=run.source.id;
+      let randomSeed=(Math.random()*0xffffffff)>>>0;
+      if(globalThis.crypto?.getRandomValues)randomSeed=crypto.getRandomValues(new Uint32Array(1))[0];
+      randomSeed ||= 1;
+      const timer=setTimeout(()=>{
+        if(rulesCapture?.request!==request)return;
+        rulesCapture=null;reject(Error('Foil capture timed out. Keep Foil Lab visible and try again.'));
+      },90000);
+      rulesCapture={request,revision,sourceId,resolve,reject,timer};
+      post(fullFoil,'mnc:foil-imprint',{cardId:sourceId,request,revision,raw:true,randomSeed,baseColor:'#526579'});
+    });
+  }
+  function checkRulesRun(run,c){
+    if(state!==run.project||R.linked(state)?.id!==run.masterId||R.copyForPack(state,c.rulesCopy.packId)!==c)
+      throw Error('Rules project or pack plan changed. Completed captures are retained; reopen the editor.');
+    if(foilRequest!==run.revision)throw Error('The selected Foil Lab card changed. Continue the run after reloading it.');
+  }
+  async function storeRulesAsset(run,c,payload,seen){
+    if(payload.capture!=='texture'||!payload.recipe||typeof payload.image!=='string'||payload.image.length>5000000||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(payload.image))throw Error('Foil Lab did not return a card-sized randomized PNG. Reload the suite.');
+    checkRulesRun(run,c);
+    const digest=await holoDigest(payload.image);
+    if(seen.has(digest))return false;
+    if(MNC_FOIL_IMPRINTS.list(c).length>=MNC_FOIL_IMPRINTS.LIMIT)throw Error(R.number(c,state)+' has too many imprint layers. Remove an unused layer first.');
+    const name='Rules holo '+slug(c.id)+' '+Date.now()+' '+digest.slice(0,12)+'.png';
+    let asset;
+    if(window.MNC_DISK?.connected){
+      const blob=await (await fetch(payload.image)).blob();
+      asset=await window.MNC_DISK.upload(blob,name,'art');
+    }else{
+      asset={id:uniqueId('IMPRINT-',state.assets),title:'Rules holo · '+R.number(c,state),kind:'Foil imprint',originalFilename:name,dataURI:payload.image,w:CW,h:CH};
+      state.assets.push(asset);
+    }
+    checkRulesRun(run,c);
+    const saved=state.assets.find(a=>a.id===asset?.id);
+    if(!saved)throw Error('The captured texture could not be found in the project.');
+    saved.rulesHoloDigest=digest;
+    MNC_FOIL_IMPRINTS.add(c,saved.id,{target:'background',capture:'texture',name:'Random holo · '+R.number(c,state),opacity:1});
+    c.prismRecipe=payload.recipe;
+    c.rulesCopy.independentHolo=true;
+    seen.add(digest);
+    return true;
+  }
+  async function generateRulesHolos(){
+    if(rulesBatch||imprintPending||!foilWebgl)return;
+    const source=loadedCard(),m=R?.master(state,source);
+    if(!m||R.linked(state)!==m)return;
+    let entries;
+    try{
+      if(R.packCopies(state,m).some(x=>!x.card))throw Error('Save the numbered rules copies in the rules editor first.');
+      entries=R.batchPending(state,m);
+      if(!entries.length)return;
+    }catch(e){readyMessage('prism',e.message);return;}
+    const run=rulesBatch={project:state,source,masterId:m.id,revision:foilRequest,stop:false,done:0};
+    const seen=new Set(state.assets.map(a=>a.rulesHoloDigest).filter(Boolean));
+    syncFoilActions();
+    let failure='',unsaved=0;
+    try{
+      for(const {card:c} of entries){
+        if(run.stop)break;
+        checkRulesRun(run,c);
+        readyMessage('prism','Generating '+R.number(c,state)+' · '+run.done+'/'+entries.length+' finished. Keep Foil Lab visible.');
+        let stored=false;
+        for(let attempt=0;attempt<3&&!stored;attempt++){
+          const payload=await randomRulesCapture(run,c);
+          stored=await storeRulesAsset(run,c,payload,seen);
+        }
+        if(!stored)throw Error('The randomizer returned duplicate textures three times. Try Generate missing holos again.');
+        run.done++;unsaved++;
+        // Local references are small; save each. Browser projects can be
+        // large, so checkpoint every four images and at the end.
+        if(window.MNC_DISK?.connected||unsaved>=4){
+          if(!await saveImportedProject())throw Error('Project save failed. Export a backup before leaving.');
+          unsaved=0;
+        }
+      }
+    }catch(e){failure=e.message||String(e);}
+    finally{
+      if(unsaved&&state===run.project){
+        try{if(!await saveImportedProject())failure=(failure?failure+' ':'')+'Project save failed. Export Project JSON.';}catch(e){failure=(failure?failure+' ':'')+e.message;}
+      }
+      rulesBatch=null;syncFoilActions();window.MNC_SET_ORGANIZER_UI?.refresh();
+      readyMessage('prism',failure?'Stopped after '+run.done+'/'+entries.length+' captures. '+failure:
+        run.stop?'Paused: '+run.done+'/'+entries.length+' new backgrounds saved. Generate missing holos to resume.':
+        run.done+' unique rules backgrounds saved. Edit wording or inspect individual copies; then build print sheets.');
+      if(!failure&&state===run.project&&activeTab==='prism')$('viewFoilImprint').hidden=!MNC_FOIL_IMPRINTS.latest(loadedCard());
+    }
+  }
+  rulesBatchButton.onclick=()=>{void generateRulesHolos();};
   function syncFoilActions() {
     const card=loadedCard(),records=MNC_FOIL_IMPRINTS.list(card),latest=records.at(-1),on=latest&&!MNC_FOIL_IMPRINTS.hidden(card,latest.id);
     $('savePrismRecipe').disabled=!card||savePending;
@@ -91,10 +237,11 @@
     $('removeFoilImprint').disabled=!!imprintPending;
     $('removeFoilImprint').textContent='Latest holo: '+(on?'On':'Off');
     $('removeFoilImprint').setAttribute('aria-pressed',String(!!on));
+    syncRulesActions();
   }
 
   async function sendCard() {
-    if(!foilReady)return;
+    if(!foilReady||rulesBatch)return;
     const c=cardById(controls.prism.value);
     if(!c)return;
     const snapshot=deep(c),revision=++foilRequest;let targetLayers=[];
@@ -114,13 +261,13 @@
       ]);
       if(revision!==foilRequest)return;
       loadedTargets=targetLayers;
-      const desired=requestedTarget?.cardId===snapshot.id?requestedTarget.target:targetByCard.get(snapshot.id)||(snapshot.family==='Season'?'background':'coverage');
-      dropDownOptions(imprintTarget,[['coverage','Lab coverage (as previewed)'],['free','New free layer'],...loadedTargets.map(l=>[l.id,l.label+(l.hidden?' (hidden)':'')])],
-        ['coverage','free',...loadedTargets.map(l=>l.id)].includes(desired)?desired:'coverage');
+      const desired=requestedTarget?.cardId===snapshot.id?requestedTarget.target:targetByCard.get(snapshot.id)||(snapshot.family==='Season'||R?.is(snapshot)?'background':'coverage');
+      dropDownOptions(imprintTarget,R?.is(snapshot)?[['background','Rules holo background']]:[['coverage','Lab coverage (as previewed)'],['free','New free layer'],...loadedTargets.map(l=>[l.id,l.label+(l.hidden?' (hidden)':'')])],
+        R?.is(snapshot)?'background':['coverage','free',...loadedTargets.map(l=>l.id)].includes(desired)?desired:'coverage');
       if(requestedTarget?.cardId===snapshot.id)requestedTarget=null;
       targetByCard.set(snapshot.id,imprintTarget.value);
       const defaultRegion=custom?1:imprintTarget.value==='background'?4:snapshot.foilRecipe?.mask==='reverse'?2:snapshot.foilRecipe?.mask==='whole'?0:1;
-      const initial=snapshot.family==='Season'?{version:'prism-foil-lab-0.11',pattern:8,region:4,foil:.82,gold:0,contrast:1.1}:undefined;
+      const initial=snapshot.family==='Season'||R?.is(snapshot)?{version:'prism-foil-lab-0.11',pattern:8,region:4,foil:.82,gold:0,contrast:1.1}:undefined;
       const recipe=custom&&snapshot.prismRecipe?{...snapshot.prismRecipe,region:1}:snapshot.prismRecipe||initial;
       const mask=alpha?MNC_MIRROR_MASK.coverage(alpha,{foil:true}).toDataURL('image/png'):foilMask(snapshot,ink);
       post(fullFoil,'mnc:foil-card',{id:snapshot.id,title:snapshot.title,revision,recipe,
@@ -157,7 +304,7 @@
 
   imprintButton.onclick=()=>{
     const card=loadedCard();
-    if(!card||!foilWebgl||imprintPending)return;
+    if(!card||!foilWebgl||imprintPending||rulesBatch)return;
     const request=++imprintRequest, revision=foilRequest;
     const selectedTarget=imprintTarget.value||'coverage',target=['coverage','free'].includes(selectedTarget)?'':selectedTarget;
     if(target&&!loadedTargets.some(l=>l.id===target)){readyMessage('prism','Load the card again before attaching to a layer.');return;}
@@ -192,6 +339,8 @@
       if(typeof payload.image!=='string'||payload.image.length>5000000||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(payload.image)){
         throw Error('Foil Lab did not return a card-sized PNG.');
       }
+      const digest=R?.isCopy(card)?await holoDigest(payload.image):'';
+      if(state!==job.project||cardById(card.id)!==card)throw Error('The project changed before the imprint could be attached.');
       const name='Foil imprint '+slug(card.id)+' '+Date.now()+'.png';
       let asset;
       if(window.MNC_DISK?.connected){
@@ -204,7 +353,12 @@
       }
       if(state!==job.project||cardById(card.id)!==card||!asset?.id)throw Error('The card changed before the imprint could be attached.');
       if(job.capture==='texture'&&payload.capture!=='texture')throw Error('Foil Lab is out of date. Reload the suite before attaching a layer.');
-      const record=MNC_FOIL_IMPRINTS.add(card,asset.id,{target:job.target,capture:job.capture,name:'Holo '+(MNC_FOIL_IMPRINTS.list(card).length+1)});
+      const record=MNC_FOIL_IMPRINTS.add(card,asset.id,{target:job.target,capture:job.capture,opacity:R?.is(card)&&job.target==='background'?1:undefined,name:'Holo '+(MNC_FOIL_IMPRINTS.list(card).length+1)});
+      if(R?.isCopy(card)){
+        const saved=state.assets.find(a=>a.id===asset.id);
+        if(saved)saved.rulesHoloDigest=digest;
+        card.rulesCopy.independentHolo=true;
+      }
       if(payload.recipe)card.prismRecipe=payload.recipe;
       persist();
       readyMessage('prism',record.name+' added '+(job.target?'to '+job.targetLabel:'as a separate layer')+'. Existing artwork and earlier imprints are unchanged. Open View layers to edit the stack.');
@@ -226,7 +380,7 @@
     }else{
       dropDownOptions(controls.prism,state.cards.map(c=>[c.id,c.title]),currentId);
       pickMask();
-      if(!fullFoil.hasAttribute('src'))fullFoil.src='labs/foil-lab.html?mnc=1&v=0.10.12';
+      if(!fullFoil.hasAttribute('src'))fullFoil.src='labs/foil-lab.html?mnc=1&v=0.10.18';
       else if(foilReady){post(fullFoil,'mnc:foil-pause',{active:true});sendCard();}
     }
   }
@@ -289,7 +443,7 @@
         break;
       }
       case 'mnc:foil-imprinted':
-      case 'mnc:foil-imprint-error': saveImprint(payload);break;
+      case 'mnc:foil-imprint-error': if(!settleRulesCapture(payload))saveImprint(payload);break;
       case 'mnc:foil-error': savePending=false;syncFoilActions();readyMessage('prism',payload.message);break;
     }
   }
@@ -301,6 +455,7 @@
   });
   const olderTab=window.MNC_tabChanged;
   window.MNC_tabChanged=name=>{
+    if(rulesBatch&&name!=='prism')rulesBatch.stop=true;
     if(olderTab)olderTab(name);
     if(http&&fractalReady&&name!=='fractal')post(fullFractal,'mnc:fractal-pause',{active:false});
     if(http&&foilReady&&name!=='prism')post(fullFoil,'mnc:foil-pause',{active:false});

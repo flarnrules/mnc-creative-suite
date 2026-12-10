@@ -1,4 +1,4 @@
-/* Two-sided, text-first reference insert editor; no change to existing cards. */
+/* One-sided, text-first, independently numbered rules insert editor; no change to existing cards. */
 .mnc-rules-dialog{width:min(96vw,1120px);max-width:1120px;max-height:94dvh;padding:18px;overflow:auto;box-sizing:border-box}
 .mnc-rules-dialog .sectionhead{align-items:flex-start}
 .mnc-rules-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px}
@@ -15,3 +15,5 @@
 .mnc-rules-selected>:not(.mnc-rules-inspector){display:none!important}
 .mnc-rules-selected .mnc-rules-inspector{display:block}
 @media(max-width:760px){.mnc-rules-dialog{padding:12px;width:96vw;max-height:94dvh}.mnc-rules-layout{grid-template-columns:minmax(0,1fr)}.mnc-rules-previews{position:static}.mnc-rules-actions{justify-content:flex-start}.mnc-rules-editor .pair{grid-template-columns:minmax(0,1fr)}}
+
+.mnc-rules-preview-note{grid-column:1/-1;margin:2px 0}.mnc-rules-settings{display:grid;gap:8px}.mnc-rules-settings input[type=range]{width:100%}.mnc-rules-section .buttonbar{gap:5px;flex-wrap:wrap}.mnc-rules-section .buttonbar button{font-size:11px;padding:5px 9px}.mnc-rules-editor details{padding:8px 0}.mnc-rules-editor summary{cursor:pointer;color:var(--muted,#b5c3b1)}

@@ -1191,7 +1191,7 @@ async function cardCanvas(c,{w=CW,h=CH,...options}={}){
  return cv;
 }
 
-async function drawCard(c,cv,{foil=false,recipe=null,rounded=false,onLayout,onLayer,captureText=true,includeImprint=true}={}){
+async function drawCard(c,cv,{foil=false,recipe=null,rounded=false,onLayout,onLayer,captureText=true,includeImprint=true,project=state}={}){
  if(!c)return;
  const ctx=cv.getContext('2d');
  ctx.save();
@@ -1204,12 +1204,8 @@ async function drawCard(c,cv,{foil=false,recipe=null,rounded=false,onLayout,onLa
      cut.roundRect(r.x,r.y,r.w,r.h,cardCutRadius(c));
      ctx.clip(cut);
    }
-   // Generated rules faces are complete text layouts, not artwork layers.
-   if(globalThis.MNC_RULES_CARD?.is(c)){
-     MNC_RULES_CARD.paint(ctx,c,'front');onLayout?.([]);
-     return;
-   }
-   const scene=cardScene(ctx,c,{foil,recipe,includeImprint});
+   if(globalThis.MNC_RULES_CARD?.is(c))c=MNC_RULES_CARD.effective(c,project);
+   const scene=cardScene(ctx,c,{foil,recipe,includeImprint,project});
    if(onLayout)onLayout(scene.inspect());
    await scene.render(onLayer,{captureText});
  }finally{ctx.restore();}
@@ -1217,6 +1213,11 @@ async function drawCard(c,cv,{foil=false,recipe=null,rounded=false,onLayout,onLa
 
 function cardScene(ctx,c,options){
  const scene=MNC_LAYOUT.scene(ctx,c);
+ if(globalThis.MNC_RULES_CARD?.is(c)){
+   MNC_RULES_CARD.addLayers(scene,ctx,c,options.project||state);
+   if(options.includeImprint!==false)MNC_FOIL_IMPRINTS.addLayers(scene,c);
+   return scene;
+ }
  if(c.family==='Season')MNC_SEASON_CARD.addLayers(scene,ctx,c,options);
  else if(game.isGameCard(c)&&window.MNC_addGameLayers)window.MNC_addGameLayers(scene,ctx,c,options);
  else if(c.template==='Standard'&&window.MNC_addContentLayers)window.MNC_addStandardLayers(scene,ctx,c,options);
@@ -1395,9 +1396,7 @@ function clipArtwork(ctx,path,mask){
  }
 }
 async function backCanvas(regNumber=null,project=state,card=null){
-  // Keep the set's shared back for every collectible. Calibration numbering
-  // still takes precedence when the user explicitly selects that proof mode.
-  if(regNumber==null&&globalThis.MNC_RULES_CARD?.is(card))return MNC_RULES_CARD.canvas(card,'back');
+  // Rules inserts use exactly the same selected set back as all collectibles.
   const designed=project.backMode==='designed'?backs.active(project):null;
   if(designed)return window.MNC_renderBackDesign(designed,project);
 
@@ -1682,7 +1681,7 @@ async function exportPDF(){
           const slit=printCutMode(sheet)==='slit';
           const key=(slit?'slit|':'gaps|')+(back?(globalThis.MNC_RULES_CARD?.backKey(c,reg)??reg):c.id+'|'+(project.includeFinishPreview?sheet.finish:'Standard'));
           if(!cache.has(key)){
-            const canvas=back?await backCanvas(reg,project,c):await cardCanvas(c,finishOptions(sheet,c,project));
+            const canvas=back?await backCanvas(reg,project,c):await cardCanvas(c,{...finishOptions(sheet,c,project),project});
             // Separate cache keys retain the original raster for gapped sheets.
             cache.set(key,pdf.imageFromCanvas(slit?paddedPrintCanvas(canvas):canvas));
           }

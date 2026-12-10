@@ -113,8 +113,15 @@
       saveButton.disabled=!counts.linked;proof.disabled=counts.linked<1;
       if(cfg){
         const plan=cfg.plans[cfg.count],rules=lookup.get(cfg.rulesId);
-        ruleCount.textContent='Rules card · '+plan.stats.ruleInserts+' copies (one per pack)';
-        const generated=globalThis.MNC_RULES_CARD?.is(rules);
+        const R=globalThis.MNC_RULES_CARD,generated=R?.is(rules);
+        let info='';
+        if(generated&&rules.rulesInsert.version===2){
+          try{
+            const entries=R.packCopies(p,rules);
+            info=' · '+entries.filter(x=>x.card&&R.hasHolo(p,x.card)).length+'/'+entries.length+' unique holo backgrounds ready';
+          }catch(e){info=' · review duplicate rules copies';}
+        }
+        ruleCount.textContent='Rules card · '+plan.stats.ruleInserts+' copies (one per pack)'+info;
         ruleButton.textContent=rules?'Change insert':'Link existing insert';
         openRules.hidden=!rules;openRules.textContent=generated?'Edit rules card':'Edit existing insert';
         newRules.hidden=!!generated;newRules.textContent=rules?'Use quick-start rules':'Create rules card';
@@ -159,14 +166,18 @@
     const msg=el('p',undefined,'muted tiny');msg.setAttribute('role','status');
     const selected=M.rows(project).filter(r=>r.number!==number&&r.cardId).map(r=>cardById(r.cardId)?.slotCopy?.sourceId||r.cardId),used=new Set(selected);
     if(row&&config()?.rulesId)used.add(config().rulesId);
-    const cards=M.pile(project).filter(c=>!used.has(c.id)&&(!row||!globalThis.MNC_RULES_CARD?.is(c)));
+    const cards=M.pile(project).filter(c=>!used.has(c.id)&&(!row||!globalThis.MNC_RULES_CARD?.is(c))&&!globalThis.MNC_RULES_CARD?.isCopy(c));
     const index=MNC_SEARCH.index(cards,[{read:c=>c.title,weight:1.5},{read:c=>M.cardLabel(c),weight:1.1},{read:c=>c.collectorNumber+' '+M.cardNumber(c)},{read:c=>c.id},{read:c=>c.film||''}]);
     let results=[],buttons=[],cursor=0,turn=0;
     function choose(c){
       if(!c||state!==project)return;
       try{
         if(row){const r=rowNow(number);if(!r)throw Error('Slot no longer exists.');M.setLink(project,r,c.id);}
-        else{if(!config())throw Error('Load a plan first.');config().rulesId=c.id;config().queue=null;}
+        else{
+          if(!config())throw Error('Load a plan first.');
+          if(globalThis.MNC_RULES_CARD?.is(c)&&c.rulesInsert.version===2)MNC_RULES_CARD.prepareCopies(project,c);
+          config().rulesId=c.id;config().queue=null;
+        }
         persist();dlg.close();lastSlot=number;render();
         message(c.title+(row?' assigned to '+M.numbered(row,config()?.baseTarget||state.setPlan.target)+'. Number, rarity and known episode data applied to the production copy.':' linked as rules insert.')+' Source card unchanged.');
       }catch(e){msg.textContent=e.message;}
@@ -308,7 +319,7 @@
   async function checkArt(project,cards){
     // The rules reference and Season face are canvas-generated. Verify
     // real required images (including Season's enabled holo imprints) only.
-    const unique=[...new Set(cards.flatMap(c=>globalThis.MNC_RULES_CARD?.printAssetIds(c)??[c?.sourceAssetId||'']))],bad=[];
+    const unique=[...new Set(cards.flatMap(c=>globalThis.MNC_RULES_CARD?.printAssetIds(c,project)??[c?.sourceAssetId||'']))],bad=[];
     for(let i=0;i<unique.length;i+=4){
       const results=await Promise.all(unique.slice(i,i+4).map(async id=>{const a=artById(id);return a&&await imgLoad(assetURI(a))?null:id||'(unassigned artwork)';}));
       bad.push(...results.filter(Boolean));
@@ -341,10 +352,10 @@
     project.includeFinishPreview=false;if(config())config().queue=null;delete project.lx26PrintPlan;persist();tab('production');window.MNC_chooseProofSheet?.(0);
   }
   function exportMaps(){
-    const cfg=config(),p=cfg.plans[cfg.count],rs=M.rows(state),name=n=>n==='RULES'?'Rules insert':n==null?'':rs[n-1]?.title||'Unassigned',num=n=>Number.isInteger(n)?M.pad(n)+'/100':n==='RULES'?'RULES':'';
+    const cfg=config(),p=cfg.plans[cfg.count],rs=M.rows(state),name=n=>n==='RULES'?'Rules insert':n==null?'':rs[n-1]?.title||'Unassigned',num=(n,pack)=>Number.isInteger(n)?M.pad(n)+'/100':n==='RULES'?(globalThis.MNC_RULES_CARD?.serialForPack(state,pack)||'RULES'):'';
     const csv=(name,headers,records)=>downloadText([headers,...records].map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n'),name,'text/csv;charset=utf-8');
-    csv('LX26_'+p.stats.packs+'_Pack_Manifest.csv',['Pack','Kind','Profile','Position','Collector number','Card','Finish'],p.packs.flatMap(k=>[...k.numbers,'RULES'].map((n,i)=>[k.id,k.kind,k.profile,i+1,num(n),name(n),n==='RULES'||!M.holo(rs[n-1])?'Standard':'Holographic'])));
-    csv('LX26_'+p.stats.sheets+'_Sheet_Cut_Stack_Map.csv',['Sheet','Front page','Back page','Batch','Finish','Stack position','Front cell','Row','Column','Pack','Position','Collector number','Card'],p.sheets.flatMap((s,i)=>s.slots.map((x,j)=>[s.id,2*i+1,2*i+2,s.batch,s.finish,s.stackIndex,j+1,Math.floor(j/4)+1,j%4+1,x.pack,x.position,num(x.number),name(x.number)])));
+    csv('LX26_'+p.stats.packs+'_Pack_Manifest.csv',['Pack','Kind','Profile','Position','Collector number','Card','Finish'],p.packs.flatMap(k=>[...k.numbers,'RULES'].map((n,i)=>[k.id,k.kind,k.profile,i+1,num(n,k.id),name(n),n==='RULES'||!M.holo(rs[n-1])?'Standard':'Holographic'])));
+    csv('LX26_'+p.stats.sheets+'_Sheet_Cut_Stack_Map.csv',['Sheet','Front page','Back page','Batch','Finish','Stack position','Front cell','Row','Column','Pack','Position','Collector number','Card'],p.sheets.flatMap((s,i)=>s.slots.map((x,j)=>[s.id,2*i+1,2*i+2,s.batch,s.finish,s.stackIndex,j+1,Math.floor(j/4)+1,j%4+1,x.pack,x.position,num(x.number,x.pack),name(x.number)])));
   }
   async function saveCurated(){
     const p=state,q=M.curated(p);

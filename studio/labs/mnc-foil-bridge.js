@@ -71,7 +71,14 @@ if (mncEmbedded) {
       const {request,cardId,revision}=payload;
       try{
         if(cardId!==mncCard?.id||revision!==mncCard.revision)throw Error('Load the selected card again before imprinting.');
-        const record=mncCard,recipe={version:'prism-foil-lab-0.11',...state};
+        const record=mncCard;
+        // Reuse the actual Random finish algorithm with an independent seed.
+        // This affects only this capture, never the open Lab's chosen finish.
+        const seed=Number(payload.randomSeed)>>>0;
+        let rngState=seed;
+        const rng=()=>{rngState^=rngState<<13;rngState^=rngState>>>17;rngState^=rngState<<5;return (rngState>>>0)/4294967296;};
+        const randomized=seed&&payload.raw?randomizedCard(state,rng):null;
+        const recipe=randomized?{version:'prism-foil-lab-0.11',...randomized,patternMap:'',region:4,protect:false,orbit:false,motion:false,foil:Math.max(.75,randomized.foil),power:Math.max(.65,randomized.power),randomSeed:seed}:{version:'prism-foil-lab-0.11',...state};
         let image;
         if(payload.raw){
           const cv=document.createElement('canvas');cv.width=record.width;cv.height=record.height;
@@ -82,7 +89,7 @@ if (mncEmbedded) {
           const key=textureKey(),front=textures.fronts[key],previous=state;
           try{
             textures.fronts[key]=neutral;
-            state={...previous,region:0,protect:false};
+            state={...recipe,region:0,protect:false};
             image=imprintPattern(record.width,record.height);
           }finally{
             textures.fronts[key]=front;state=previous;

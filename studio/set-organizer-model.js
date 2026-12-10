@@ -425,14 +425,15 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
     const rule=p.cards.find(c=>c.id===config.rulesId);
     if(!rule||used.has(rule.id))out.push('Create or link a separate rules card (one per pack).');
     else if(globalThis.MNC_RULES_CARD?.is(rule)){
-      for(const issue of MNC_RULES_CARD.issues(rule))out.push('Rules card — '+issue);
+      for(const issue of MNC_RULES_CARD.runIssues(p,rule))out.push('Rules card — '+issue);
     }else if(!hasArtwork(p,rule))out.push('The linked rules insert needs artwork, or create a generated rules card.');
     return out;
   }
   function sheets(p){
     const problems=blockers(p);if(problems.length)throw Error(problems.slice(0,5).join('\n'));
-    const c=p.setOrganizerProduction;
-    return c.plans[c.count].sheets.map(s=>({id:s.id,cutMode:'slit',finish:s.suiteFinish,slots:s.slots.map(e=>e.number===null?'':e.number==='RULES'?c.rulesId:c.links[e.number])}));
+    const c=p.setOrganizerProduction,rule=byId(p,c.rulesId),R=globalThis.MNC_RULES_CARD;
+    const serials=R?.is(rule)?new Map(R.packCopies(p,rule).map(x=>[x.pack,x.card?.id])):new Map();
+    return c.plans[c.count].sheets.map(s=>({id:s.id,cutMode:'slit',finish:s.suiteFinish,slots:s.slots.map(e=>e.number===null?'':e.number==='RULES'?(serials.get(e.pack)||c.rulesId):c.links[e.number])}));
   }
   function queueMatches(p){
     const c=p.setOrganizerProduction;
@@ -441,7 +442,10 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
   }
   function curated(p){
     const q=copy(p),rs=rows(p),keep=new Set(rs.map(r=>r.cardId).filter(Boolean));
-    if(p.setOrganizerProduction?.rulesId)keep.add(p.setOrganizerProduction.rulesId);
+    if(p.setOrganizerProduction?.rulesId){
+      const id=p.setOrganizerProduction.rulesId;keep.add(id);
+      for(const c of p.cards)if(globalThis.MNC_RULES_CARD?.isCopy(c)&&c.rulesCopy.masterId===id)keep.add(c.id);
+    }
     // Keep complete assembly references, even for a WIP snapshot.
     for(const g of p.cardAssemblies||[])if(g.memberIds.some(id=>keep.has(id)))for(const id of g.memberIds)if(id)keep.add(id);
     q.cards=q.cards.filter(c=>keep.has(c.id));
