@@ -24,7 +24,7 @@ const baseDefaults = () => ({
   templates:[], cardShapes:[], villainSubtypes:[], cardAssemblies:[], assets:[deep(game.ashArt),...deep(window.MNC_STARTER_ASSETS)],
   cards:[deep(game.ashman),...deep(window.MNC_STARTER_CARDS)], sheets:[newPrintSheet(1,[game.ashman.id])],
   customBack:null,backMode:'mnc',backDesigns:[],activeBackDesignId:'',backEditingId:'',
-  duplex:'same',includeFinishPreview:false,bleed:true,
+  duplex:'mirrorColumns',includeFinishPreview:false,bleed:true,
   backOffsetX:0,backOffsetY:0,typeOverrides:{},setTotals:{},packPlan:null,catalogCollections:{},catalogFileName:''
 });
 function getDefaults() {
@@ -44,6 +44,11 @@ function restoreProject(saved) {
   }
   if (saved.sheets.some(sheet=>!Array.isArray(sheet?.slots))) throw Error('Every print sheet needs a slot list.');
   const next={...baseDefaults(),...saved,version:Math.max(Number(saved.version)||0,projectVersion)};
+  // Old projects used same-position backs; with landscape short-edge this
+  // creates orphan faces on partial sheets. Preserve explicitly confirmed
+  // manual layouts only. No card or queue data is changed.
+  if(next.duplex==='same'&&saved.duplexConfirmed!==true){next.duplex='mirrorColumns';next.duplexMigrated=true;}
+  if(!['same','mirrorColumns','mirrorRows','rotate'].includes(next.duplex))next.duplex='mirrorColumns';
   if (Number(saved.version||0)<7 && !next.cards.some(card=>card.id===game.ashman.id)) {
     const ashAsset=next.assets.find(asset=>asset.originalFilename?.toLowerCase()==='ashman.png');
     const sourceAssetId=ashAsset?.id || (next.assets.some(asset=>asset.id===game.ashArt.id) ? uniqueId('ART-',next.assets) : game.ashArt.id);
@@ -54,7 +59,7 @@ function restoreProject(saved) {
     if(!next[key]||typeof next[key]!=='object'||Array.isArray(next[key]))next[key]={};
   }
   // Older backups deliberately retain their original sheet spacing.
-  next.sheets=next.sheets.map((sheet,index)=>({...newPrintSheet(index+1,sheet.slots,printCutMode(sheet)),finish:sheet.finish||'Standard'}));
+  next.sheets=next.sheets.map((sheet,index)=>({...newPrintSheet(index+1,sheet.slots,printCutMode(sheet)),finish:sheet.finish||'Standard',...(typeof sheet.holoGroup==='string'&&sheet.holoGroup?{holoGroup:sheet.holoGroup.slice(0,100)}:{})}));
   next.templates=Array.isArray(next.templates)?next.templates.filter(t=>typeof t?.id==='string'&&typeof t.name==='string'):[];
   next.cards=next.cards.map(value=>{
     const card={...MNC_CARD_METADATA.migrate(game.migrateCharacter(value),next.catalogCollections[value.collectionId])};
@@ -659,10 +664,11 @@ function attachListeners(){
  $('foilMaskPNG').onclick=()=>{let c=cardById($('foilCard').value);if(!c)return;canvasPNG(makeFoilMask(c,$('foilMask').value),slug(c.id)+'_foil_mask.png')};
  $('addSheet').onclick=()=>{state.sheets.push(newPrintSheet(state.sheets.length+1));persist();renderSheets();window.MNC_chooseProofSheet(state.sheets.length-1)};
  $('resetSheets').onclick=()=>{if(!confirm('Replace the print queue with the legacy sample sheets?'))return;const ids=state.cards.filter(c=>!game.isGameCard(c)).slice(0,16).map(c=>c.id);state.sheets=[newPrintSheet(1,ids.slice(0,8),'gaps'),newPrintSheet(2,ids.slice(8,16),'gaps')];persist();renderSheets()};
- $('duplexMode').onchange=()=>{state.duplex=$('duplexMode').value;persist()};
+ $('duplexMode').onchange=()=>{state.duplex=$('duplexMode').value;state.duplexConfirmed=true;state.duplexMigrated=false;persist();updateDuplexNotice();};
  $('backMode').onchange=()=>{state.backMode=$('backMode').value;persist();syncPrintBack()};
  $('bleedOn').onchange=()=>{state.bleed=$('bleedOn').checked;persist()};
  $('includeFinishPreview').onchange=()=>{state.includeFinishPreview=$('includeFinishPreview').checked;persist()};
+ MNC_PRINT_FINISH.bind(()=>state,()=>{persist();window.MNC_renderProof?.();});
  $('customBackUpload').onchange=async event=>{
    const input=event.target,file=input.files[0];
    if(!file)return;
@@ -905,10 +911,10 @@ async function beginCardArtwork(family,profile,{designId,characterSubtype,assetI
   }
   if(family==='Movie'){
     movie=await chooseMovieForNewCard(movieTitle.replace(/\s*\(\d{4}\)$/,""));if(!movie||state!==project)return;
-    // Even when launched from an artwork tile, confirm the film before artwork.
-    assetId='';
+    // Film selection still comes first when a movie card is created.
+    // Reuse artwork already chosen on the photo-to-card path.
   }
-  if(assetId&&artById(assetId)){const card=createCard(assetId,family,profile,{designId,characterSubtype});onCreated?.(card);return card;}
+  if(assetId&&artById(assetId)){const card=createCard(assetId,family,profile,{designId,characterSubtype,...movie});onCreated?.(card);return card;}
   const design=state.templates.find(item=>designId&&item.id===designId);
   const name=[profile?.type||profile?.category||profile?.name||family,characterSubtype,design?.name].filter(Boolean).join(' · ');
   pendingCardDesign={family,profile,designId,characterSubtype,onCreated,name:movie.movieRecord?(designId?design?.name||'Movie':'Movie Scorecard')+' · '+movie.movieRecord.film:organizerTitle||name,...movie};
@@ -1191,7 +1197,7 @@ async function cardCanvas(c,{w=CW,h=CH,...options}={}){
  return cv;
 }
 
-async function drawCard(c,cv,{foil=false,recipe=null,rounded=false,onLayout,onLayer,captureText=true,includeImprint=true,project=state}={}){
+async function drawCard(c,cv,{foil=false,recipe=null,rounded=false,onLayout,onLayer,captureText=true,includeImprint=true,includeDamage=true,project=state}={}){
  if(!c)return;
  const ctx=cv.getContext('2d');
  ctx.save();
@@ -1209,6 +1215,7 @@ async function drawCard(c,cv,{foil=false,recipe=null,rounded=false,onLayout,onLa
    if(onLayout)onLayout(scene.inspect());
    await scene.render(onLayer,{captureText});
  }finally{ctx.restore();}
+ if(includeDamage&&captureText&&!onLayer&&!onLayout){const d=globalThis.MNC_DAMAGE;const r=d?.effective(c,project);if(r?.enabled)d.apply(cv,r);}
 }
 
 function cardScene(ctx,c,options){
@@ -1223,6 +1230,7 @@ function cardScene(ctx,c,options){
  else if(c.template==='Standard'&&window.MNC_addContentLayers)window.MNC_addStandardLayers(scene,ctx,c,options);
  else addLegacyLayers(scene,ctx,c,options);
  window.MNC_addExtraLayers?.(scene,c);
+ front.addStandaloneRarity(scene,ctx,c);
  if(options.includeImprint!==false)MNC_FOIL_IMPRINTS.addLayers(scene,c);
  return scene;
 }
@@ -1457,7 +1465,7 @@ function renderSheets() {
     entry.className='sheet-entry';
     entry.open=i===Number($('proofSheet').value||0);
     const header=document.createElement('summary');
-    const updateHeader=()=>{header.textContent='Sheet '+String(i+1).padStart(2,'0')+' · '+printCutLabel(sheet)+' · '+sheet.slots.filter(id=>cardById(id)).length+' / 8 filled';};
+    const updateHeader=()=>{header.textContent='Sheet '+String(i+1).padStart(2,'0')+' · '+(sheet.holoGroup?sheet.holoGroup+' · ':'')+printCutLabel(sheet)+' · '+sheet.slots.filter(id=>cardById(id)).length+' / 8 filled';};
     updateHeader();
     entry.append(header);
     const actions=document.createElement('div');
@@ -1517,18 +1525,26 @@ function renderSheets() {
   }
   if(!state.sheets.length)wrap.textContent='Add a sheet to start the queue.';
   updatePrintSummary();
-  $('duplexMode').value=state.duplex||'same';
+  $('duplexMode').value=state.duplex||'mirrorColumns';
+  updateDuplexNotice();
   syncPrintBack();
   $('includeFinishPreview').checked=!!state.includeFinishPreview;
   $('bleedOn').checked=state.bleed!==false;
   $('backOffsetX').value=state.backOffsetX||0;
   $('backOffsetY').value=state.backOffsetY||0;
+  MNC_PRINT_FINISH.sync(state);
   window.MNC_updateProof?.();
+}
+function updateDuplexNotice(){
+  const n=$('duplexNotice');if(!n)return;
+  const partial=state.sheets.some(s=>{const count=s.slots.filter(id=>cardById(id)).length;return count>0&&count<8;});
+  n.textContent=state.duplex==='same'?(partial?'Warning: same-position backs on partial sheets can produce blank fronts and backs. Use short-edge mirror columns for normal landscape duplex.':'Manual same-position proof: verify your printer mapping.'):(state.duplexMigrated?'Legacy same-position setting upgraded to short-edge mirror columns. Verify a partial test sheet before production.':'Back cells follow the selected physical flip across the complete eight-slot grid, including blanks.');
 }
 function updatePrintSummary(){
   const count=state.sheets.reduce((total,sheet)=>total+sheet.slots.filter(id=>cardById(id)).length,0);
   $('sheetsSummary').textContent=`${state.sheets.length} sheets · ${count} cards · ${state.sheets.length*2} PDF pages`;
   $('pdfExport').disabled=!count;
+  updateDuplexNotice();
 }
 function syncPrintBack() {
   const active=backs.active(state);
@@ -1538,17 +1554,17 @@ function syncPrintBack() {
   $('backMode').value=state.backMode||'mnc';
 }
 function downloadManifest() {
-  const keys=['sheet','pdf_front_page','pdf_back_page','front_row','front_column','slot','card_id','catalog_card_id','collection_id','set_card_number','card_title','asset_id','source_filename','finish','back_mode','duplex_mapping','back_x_mm','back_y_mm','back_design','cut_method'];
+  const keys=['sheet','pdf_front_page','pdf_back_page','front_row','front_column','slot','card_id','catalog_card_id','collection_id','set_card_number','card_title','asset_id','source_filename','finish','back_mode','duplex_mapping','back_x_mm','back_y_mm','back_design','cut_method','back_row','back_column'];
   const design=state.backMode==='designed'?backs.active(state):null;
   const records=state.sheets.flatMap((sheet,i)=>sheet.slots.map((id,j)=>{
     const c=cardById(id),a=artById(c?.sourceAssetId);
     return {sheet:i+1,pdf_front_page:2*i+1,pdf_back_page:2*i+2,front_row:Math.floor(j/4)+1,front_column:j%4+1,slot:j+1,card_id:c?.id||'',catalog_card_id:c?.catalogId||'',collection_id:c?.collectionId||'',set_card_number:c?.collectorNumber||'',card_title:c?.title||'',
       asset_id:a?.id||'',source_filename:a?.originalFilename||'',finish:sheet.finish,back_mode:state.backMode,duplex_mapping:state.duplex,back_x_mm:state.backOffsetX,back_y_mm:state.backOffsetY,
-      back_design:design?backs.name(design):'',cut_method:printCutLabel(sheet)};
+      back_design:design?backs.name(design):'',cut_method:printCutLabel(sheet),back_row:Math.floor(indexOnBack(j,state.duplex)/4)+1,back_column:indexOnBack(j,state.duplex)%4+1};
   }));
   downloadCSV('MNC_Print_Sheets_Manifest.csv',keys,records);
 }
-function indexOnBack(j,mode){let row=Math.floor(j/4),col=j%4;if(mode==='mirrorColumns')return row*4+(3-col);if(mode==='mirrorRows')return (1-row)*4+col;if(mode==='rotate')return (1-row)*4+(3-col);return j}
+function indexOnBack(j,mode='mirrorColumns'){const row=Math.floor(j/4),col=j%4;if(mode==='mirrorRows')return (1-row)*4+col;if(mode==='rotate')return (1-row)*4+(3-col);if(mode==='same')return j;return row*4+(3-col);}
 const bytes=s=>new TextEncoder().encode(s);
 function fromB64(str){const raw=atob(str),u=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)u[i]=raw.charCodeAt(i);return u}
 function concat(chunks){let len=chunks.reduce((s,a)=>s+a.length,0),res=new Uint8Array(len),off=0;for(let a of chunks){res.set(a,off);off+=a.length}return res}
@@ -1620,8 +1636,15 @@ function sheetCutTicks(sheet,back,refs,project=state){
   for(let y=54;y<=558;y+=252)ticks.push([36-4.68,y,36-14.4,y],[756+4.68,y,756+14.4,y]);
   return ticks;
 }
+function sheetPrintGuideGroups(sheet,back,refs,project=state){
+  return MNC_PRINT_FINISH.guides({
+    project,back,refs,slit:printCutMode(sheet)==='slit',
+    slot:i=>sheetSlot(i,false,project,sheet),width:SHEET_W,height:SHEET_H,
+    trim:sheetCutTicks(sheet,back,refs,project)
+  });
+}
 function sheetHeading(number,back,finish,sheet) {
-  return `MNC | SHEET ${String(number).padStart(2,'0')} | ${back?'BACK':'FRONT'} | ${finish.toUpperCase()} | ${printCutLabel(sheet).toUpperCase()} | LETTER LANDSCAPE`;
+  return `MNC | SHEET ${String(number).padStart(2,'0')} | ${back?'BACK':'FRONT'} | ${finish.toUpperCase()}${sheet.holoGroup?" | HOLO: "+sheet.holoGroup.toUpperCase().slice(0,64):""} | ${printCutLabel(sheet).toUpperCase()} | LETTER LANDSCAPE`;
 }
 function sheetFootnote(back) {
   return '2.5 x 3.5 IN CUT | SCALE 100% | '+(back?'CHECK DUPLEX REGISTRATION':'KEEP FRONT/BACK TOGETHER');
@@ -1635,8 +1658,9 @@ function finishOptions(sheet,c,project=state) {
 function printPageCommands(sheet,back,refs,number,project) {
   const cmd=['q 1 1 1 rg 0 0 792 612 re f Q'];
   const color=back?'0.56 0.26 0.16':'0.12 0.31 0.46';
-  cmd.push(`BT /F1 9 Tf ${color} rg 27 588 Td (${pdfEscape(sheetHeading(number,back,sheet.finish,sheet))}) Tj ET`);
-  cmd.push(`BT /F1 8 Tf ${color} rg 27 19 Td (${pdfEscape(sheetFootnote(back))}) Tj ET`);
+  const labels=MNC_PRINT_FINISH.labelPositions(project,back,SHEET_H);
+  cmd.push(`BT /F1 9 Tf ${color} rg 27 ${SHEET_H-labels.heading} Td (${pdfEscape(sheetHeading(number,back,sheet.finish,sheet))}) Tj ET`);
+  cmd.push(`BT /F1 8 Tf ${color} rg 27 ${SHEET_H-labels.foot} Td (${pdfEscape(sheetFootnote(back))}) Tj ET`);
   for(const [index,ref] of refs.entries()){
     if(!ref)continue;
     const r=sheetSlot(index,back,project,sheet),y=SHEET_H-r.top-r.h;
@@ -1651,8 +1675,13 @@ function printPageCommands(sheet,back,refs,number,project) {
       cmd.push(place(r.x,y,r.w,r.h));
     }
   }
-  for(const [x0,y0,x1,y1] of sheetCutTicks(sheet,back,refs,project)){
-    cmd.push(`q .19 .24 .30 RG .32 w ${x0.toFixed(3)} ${(SHEET_H-y0).toFixed(3)} m ${x1.toFixed(3)} ${(SHEET_H-y1).toFixed(3)} l S Q`);
+  for(const group of sheetPrintGuideGroups(sheet,back,refs,project)){
+    if(!group.segments.length)continue;
+    cmd.push(`q ${group.rgb.join(' ')} RG ${group.width} w 0 J`);
+    for(const [x0,y0,x1,y1] of group.segments){
+      cmd.push(`${x0.toFixed(3)} ${(SHEET_H-y0).toFixed(3)} m ${x1.toFixed(3)} ${(SHEET_H-y1).toFixed(3)} l`);
+    }
+    cmd.push('S Q');
   }
   return cmd.join('\n')+'\n';
 }
@@ -1660,8 +1689,9 @@ function printPageCommands(sheet,back,refs,number,project) {
 async function exportPDF(){
   const button=$('pdfExport');
   if(!state.sheets.some(sheet=>sheet.slots.some(id=>cardById(id))))return;
+  if(state.duplex==='same'&&state.sheets.some(s=>{const n=s.slots.filter(id=>cardById(id)).length;return n>0&&n<8;})&&!confirm('Same-position backs are a manual proof mode. With ordinary short-edge landscape duplex, partial sheets will create blank fronts/backs. Continue with SAME POSITION anyway? Choose Cancel to switch to mirror columns.'))return;
   if(state.setOrganizerProduction&&state.lx26PrintPlan&&!MNC_SET_ORGANIZER.queueMatches(state)&&!confirm('This print queue differs from the active LX26 roster or has digital foil enabled. Return to Set Organizer and rebuild for final production. Export the current manual/proof queue anyway?'))return;
-  const project={...state,sheets:deep(state.sheets),cards:deep(state.cards),assets:[...state.assets],backDesigns:deep(state.backDesigns)};
+  const project={...state,sheets:deep(state.sheets),cards:deep(state.cards),assets:[...state.assets],backDesigns:deep(state.backDesigns),printFinishing:MNC_PRINT_FINISH.settings(state)};
   const cardsById=new Map(project.cards.map(card=>[card.id,card]));
   button.disabled=true;button.textContent='Preparing PDF…';
   try {
@@ -1683,7 +1713,8 @@ async function exportPDF(){
           if(!cache.has(key)){
             const canvas=back?await backCanvas(reg,project,c):await cardCanvas(c,{...finishOptions(sheet,c,project),project});
             // Separate cache keys retain the original raster for gapped sheets.
-            cache.set(key,pdf.imageFromCanvas(slit?paddedPrintCanvas(canvas):canvas));
+            const finished=MNC_PRINT_FINISH.correct(canvas,project,back);
+            cache.set(key,pdf.imageFromCanvas(slit?paddedPrintCanvas(finished):finished));
           }
           refs.push(cache.get(key));
         }

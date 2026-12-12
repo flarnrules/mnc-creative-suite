@@ -17,44 +17,43 @@
     $(prefix==='proof'?'sheetProof':'viewStage').classList.toggle('show-both',mode==='Both');
   }
 
-  function composeProof(ctx,sheet,number,back,images) {
+  function composeProof(ctx,sheet,number,back,images,project) {
     ctx.fillStyle='#fff';ctx.fillRect(0,0,SHEET_W,SHEET_H);
     ctx.fillStyle=back?'#8f4231':'#1f4f75';
-    ctx.font='9px Arial';ctx.fillText(sheetHeading(number,back,sheet.finish,sheet),27,24);
-    ctx.font='8px Arial';ctx.fillText(sheetFootnote(back),27,SHEET_H-19);
-    for(const [index,image] of images.entries()){
-      if(!image)continue;
+    const labels=MNC_PRINT_FINISH.labelPositions(project,back,SHEET_H);
+    ctx.font='9px Arial';ctx.fillText(sheetHeading(number,back,sheet.finish,sheet),27,labels.heading);
+    ctx.font='8px Arial';ctx.fillText(sheetFootnote(back),27,labels.foot);
+    const corrected=new Map();
+    for(const [index,source] of images.entries()){
+      if(!source)continue;
+      if(!corrected.has(source))corrected.set(source,MNC_PRINT_FINISH.correct(source,project,back));
+      const image=corrected.get(source);
       if(printCutMode(sheet)==='slit'){
-        const placement=slitPlacement(index,back);
+        const placement=slitPlacement(index,back,project);
         const {clip,image:r}=placement;
         ctx.save();
         ctx.beginPath();ctx.rect(clip.x,clip.top,clip.w,clip.h);ctx.clip();
         ctx.drawImage(paddedPrintCanvas(image),r.x,r.top,r.w,r.h);
         ctx.restore();
       }else{
-        const r=sheetSlot(index,back,state,sheet);
+        const r=sheetSlot(index,back,project,sheet);
         if(r.bleed)ctx.drawImage(image,r.x-r.bleed,r.top-r.bleed,r.w+2*r.bleed,r.h+2*r.bleed);
         ctx.drawImage(image,r.x,r.top,r.w,r.h);
       }
     }
-    ctx.lineWidth=.5;ctx.strokeStyle='#303d4c';
-    ctx.beginPath();
-    for(const [x0,y0,x1,y1] of sheetCutTicks(sheet,back,images)) {
-      ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);
-    }
-    ctx.stroke();
+    MNC_PRINT_FINISH.drawGuides(ctx,sheetPrintGuideGroups(sheet,back,images,project));
     // Editing aids only: PDF export never reads this preference.
     if($('proofGuides').checked){
       ctx.save();
       ctx.setLineDash([4,4]);ctx.lineWidth=.8;
       ctx.strokeStyle='#1b1e29b8';
       for(let i=0;i<8;i++){
-        const r=sheetSlot(i,back,state,sheet);
+        const r=sheetSlot(i,back,project,sheet);
         ctx.strokeRect(r.x,r.top,r.w,r.h);
       }
       ctx.lineDashOffset=4;ctx.strokeStyle='#ffffffc9';
       for(let i=0;i<8;i++){
-        const r=sheetSlot(i,back,state,sheet);
+        const r=sheetSlot(i,back,project,sheet);
         ctx.strokeRect(r.x,r.top,r.w,r.h);
       }
       ctx.restore();
@@ -67,13 +66,13 @@
     const seq=++proofFrame,index=Number($('proofSheet').value);
     const sheet=state.sheets[index];
     $('printCutNote').textContent=sheet?(printCutMode(sheet)==='slit'?
-      'Slit cut · 10 × 7 in block · zero gaps · cut marks in the front sheet margins only.':
+      'Slit cut · 10 × 7 in block · zero gaps · fixed trim grid; edge and corner guides on fronts when enabled.':
       'With gaps · 0.14 in across / 0.32 in between rows · individual card cut marks.'):'Add a sheet to preview its cut method.';
     const draft=backs.byId(state,draftBackId);
     const backProject=draft?{...state,backMode:'designed',activeBackDesignId:draft.id}:state;
     $('proofDraftNotice').hidden=!draft;
     $('proofDraftName').textContent=draft?'Previewing '+backs.name(draft)+'. PDF export uses the shared back.':'';
-    const fronts=new Map(),backImages=new Map(),cards=sheet?.slots.map(cardById)||[];
+    const fronts=new Map(),backImages=new Map(),cards=sheet?Array.from({length:8},(_,j)=>cardById(sheet.slots[j])):[];
     const paint=async (side,back)=>{
       const target=$('proof'+side+'Canvas');
       if(target.hidden)return;
@@ -93,7 +92,7 @@
       if(seq!==proofFrame)return;
       const ctx=target.getContext('2d');
       ctx.setTransform(target.width/SHEET_W,0,0,target.height/SHEET_H,0,0);
-      if(sheet)composeProof(ctx,sheet,index+1,back,images);
+      if(sheet)composeProof(ctx,sheet,index+1,back,images,back?backProject:state);
       else ctx.clearRect(0,0,SHEET_W,SHEET_H);
     };
     try {await Promise.all([paint('Front',false),paint('Back',true)]);}
@@ -111,7 +110,7 @@
   window.MNC_updateProof=function(){
     const el=$('proofSheet');
     const index=Math.min(Number(el.value)||0,state.sheets.length-1);
-    dropDownOptions(el,state.sheets.map((_,i)=>[String(i),'Sheet '+String(i+1).padStart(2,'0')]),String(index));
+    dropDownOptions(el,state.sheets.map((s,i)=>[String(i),'Sheet '+String(i+1).padStart(2,'0')+(s.holoGroup?' · '+s.holoGroup:'')]),String(index));
     el.disabled=!state.sheets.length;
     renderProof();
   };

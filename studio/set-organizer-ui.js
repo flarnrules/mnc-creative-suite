@@ -38,10 +38,139 @@
     else openCard(c,0);
   }),newRules=btn('Create rules card',()=>run(()=>createFor(null)),'accent-btn');
   rulesBox.append(ruleCount,newRules,openRules,ruleButton);
+  // Use the exact validator that gates Build print sheets. This is display
+  // and navigation only: never repair, renumber, link or rewrite a card.
+  const productionChecks=el('details',undefined,'so-production-checks');
+  const checksHeading=el('summary','Production checks'),checksList=el('ul',undefined,'so-check-list');
+  productionChecks.id='soProductionChecks';productionChecks.open=true;productionChecks.hidden=true;
+  let shownChecks=[],checkedProject=null,checksSignature='';
+  const copyChecks=btn('Copy checks',async()=>{
+    const text=shownChecks.join('\n');
+    if(!text)return;
+    try{
+      if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(text);message('Copied all production checks.');
+    }catch{
+      downloadText(text,'MNC_Production_Checks.txt','text/plain');
+      message('Production checks downloaded.');
+    }
+  });
+  copyChecks.className='so-copy-checks';
+  const adoptLabels=btn('Use finished card names & types',()=>run(reviewFinishedLabels),'accent-btn');
+  const checksActions=el('div',undefined,'so-check-actions');
+  checksActions.append(adoptLabels,copyChecks);
+  productionChecks.append(checksHeading,checksList,checksActions);
+  function renderProductionChecks(project,issues,visible=true){
+    productionChecks.hidden=!visible;
+    if(!visible)return;
+    const next=issues.map(String),sig=JSON.stringify(next);
+    if(checkedProject===project&&checksSignature===sig)return;
+    const changedProject=checkedProject!==project,previousCount=shownChecks.length;
+    checkedProject=project;checksSignature=sig;shownChecks=next;
+    checksHeading.textContent=next.length?'Production checks · '+next.length+' remaining':'Production checks · all passed';
+    productionChecks.classList.toggle('so-checks-passed',!next.length);
+    copyChecks.hidden=!next.length;
+    adoptLabels.hidden=!next.some(issue=>/^#\d+.*(?:Name differs|Name the slot|Type differs)/.test(issue));
+    checksList.replaceChildren();
+    if(!next.length){
+      checksList.append(el('li','All required checks passed. Build print sheets is available.'));
+      productionChecks.open=false;
+      return;
+    }
+    if(changedProject||!previousCount)productionChecks.open=true;
+    for(const issue of next){
+      const item=el('li',undefined,'so-check-item'),caption=el('span',issue);
+      item.append(caption);
+      const match=issue.match(/^#(\d+)\s/);
+      if(match){
+        const number=Number(match[1]),row=M.rows(project).find(r=>r.number===number);
+        if(row){
+          const linked=!!project.cards.find(c=>c.id===row.cardId);
+          item.append(btn(linked?'Open card':'Link card',()=>{
+            if(state!==project)return;
+            const current=rowNow(number),card=cardById(current?.cardId);
+            if(!current)return;
+            if(card)openCard(card,number);else chooseCard(current);
+          }));
+        }
+      }else if(/^Rules card\s*[—-]|^Create or link a separate rules card|^Link a separate rules insert/i.test(issue)){
+        item.append(btn('Rules editor',()=>{if(state===project)void window.MNC_RULES_UI?.openFromGame();}));
+      }
+      checksList.append(item);
+    }
+  }
+  function reviewFinishedLabels(){
+    const project=state,result=M.previewFinishedLabels(project),dlg=el('dialog',undefined,'panel so-picker so-label-review');
+    dlg.setAttribute('aria-label','Use finished card names and types');
+    const header=el('div',undefined,'sectionhead'),intro=el('div');
+    intro.append(el('h3','Use finished card names & types'),
+      el('p','The roster follows your finished designs. Card faces, custom rules text, rarity, numbering, artwork, rules holos and sheet positions stay unchanged.','muted tiny'));
+    header.append(intro,btn('Cancel',()=>dlg.close()));
+    const names=result.changes.filter(x=>x.nameChanged).length,types=result.changes.filter(x=>x.typeChanged).length;
+    const summary=el('p',names+' names · '+types+' types can be adopted · '+result.exceptions.length+' printed-type exceptions to confirm · '+result.skipped.length+' need separate review','so-label-review-summary');
+    const list=el('div',undefined,'so-label-review-list'),selected=new Set(),checks=[];
+    for(const change of result.changes){
+      const item=el('div',undefined,'so-label-review-row');
+      item.append(el('strong','#'+M.pad(change.number)+' — '+change.after.title));
+      if(change.nameChanged)item.append(el('span','Name: '+(change.before.title||'(blank)')+' → '+change.after.title));
+      if(change.typeChanged)item.append(el('span','Type: '+(change.before.type||'(blank)')+' → '+change.after.type));
+      list.append(item);
+    }
+    if(result.exceptions.length){
+      list.append(el('h4','Keep these intentional printed types'),
+        el('p','Approve cards you want exactly as designed. The original slot roles remain for collation; a pack’s actual playable mix may differ. This accepts only the selected type mismatch, not other production checks.','muted tiny'));
+      const selectionBar=el('div',undefined,'buttonbar');
+      selectionBar.append(btn('Select all intentional exceptions',()=>{for(const [e,check] of checks){check.checked=true;selected.add(e.number);}updateApply();}),
+        btn('Clear selection',()=>{for(const [,check] of checks)check.checked=false;selected.clear();updateApply();}));
+      list.append(selectionBar);
+      for(const e of result.exceptions){
+        const item=el('label',undefined,'so-label-review-row so-printed-type-choice'),check=el('input'),text=el('div');
+        check.type='checkbox';check.checked=false;
+        check.onchange=()=>{if(check.checked)selected.add(e.number);else selected.delete(e.number);updateApply();};
+        text.append(el('strong','#'+M.pad(e.number)+' — '+e.title),el('span','Printed: '+e.printedType),
+          el('span','Planned: '+e.plannedType),el('span',e.reason,'muted tiny'));
+        item.append(check,text);list.append(item);checks.push([e,check]);
+      }
+    }
+    if(result.skipped.length){
+      list.append(el('h4','Separate review required'));
+      for(const skip of result.skipped)list.append(el('div','#'+M.pad(skip.number)+' '+(skip.title||'Unnamed')+' — '+skip.reason+
+        (skip.printedType?' · Printed: '+skip.printedType+' · Planned: '+skip.plannedType:''),'so-label-review-skip'));
+    }
+    if(!result.changes.length&&!result.skipped.length&&!result.exceptions.length)list.append(el('p','No name or type mismatches to adopt.','muted'));
+    const feedback=el('p',undefined,'muted tiny');feedback.setAttribute('role','status');
+    const apply=btn('Apply',()=>run(()=>{
+      if(state!==project){feedback.textContent='Project changed. Close and reopen this review.';return;}
+      try{
+        const saved=M.acceptFinishedLabels(project,result.signature,[...selected]);
+        persist();dlg.close();render();
+        message('Adopted '+saved.changes.length+' roster change(s); accepted '+saved.approved.length+' printed types. '+saved.remaining+' left for review. No finished cards changed.');
+      }catch(e){feedback.textContent=e.message||String(e);}
+    }),'accent-btn');
+    function updateApply(){
+      apply.textContent='Apply '+result.changes.length+' roster changes + '+selected.size+' approvals';
+      apply.disabled=!result.changes.length&&!selected.size;
+    }
+    updateApply();
+    const actions=el('div',undefined,'buttonbar');
+    actions.append(btn('Cancel',()=>dlg.close()),apply);
+    dlg.append(header,summary,list,feedback,actions);
+    dlg.addEventListener('close',()=>dlg.remove(),{once:true});document.body.append(dlg);dlg.showModal();
+  }
+  const holoLayoutTools=el('div',undefined,'so-holo-layout-tools'),holoLayoutLabel=el('label','Holo sheet arrangement','label'),holoLayoutSelect=el('select');
+  for(const [value,label] of [['pack','Pack order (original cut stacks)'],['compact','Group types (same sheet count)'],['type','Dedicated type sheets (separate patterns)']]){
+    const option=el('option',label);option.value=value;holoLayoutSelect.append(option);
+  }
+  holoLayoutSelect.setAttribute('aria-label','Holo sheet arrangement');
+  holoLayoutSelect.onchange=()=>{const cfg=config();if(!cfg)return;cfg.holoLayoutMode=holoLayoutSelect.value;persist();render();
+    message('Holo layout preference changed. Build print sheets to apply it; existing cards and queue are unchanged.');};
+  holoLayoutLabel.append(holoLayoutSelect);
+  const holoLayoutNote=el('span',undefined,'muted tiny');holoLayoutTools.append(holoLayoutLabel,holoLayoutNote);
+  holoLayoutTools.hidden=true;
   const extra=btn('+ Secret slot',()=>run(addSecret)),sync=btn('Refresh slot metadata',()=>run(syncMetadata)),
     queue=btn('Build print sheets',()=>run(buildQueue),'accent-btn'),openQueue=btn('Open Print Sheets',()=>tab('production')),
     maps=btn('Download collation maps',()=>run(exportMaps)),proof=btn('Build 3-sheet test',()=>run(buildTest));
-  actions.append(extra,sync,btn('Apply design to assigned…',()=>window.MNC_openBulkDesign?.({scope:'assigned'})),proof,maps,queue,openQueue);bottom.append(printInfo,rulesBox,actions);
+  actions.append(extra,sync,btn('Apply design to assigned…',()=>window.MNC_openBulkDesign?.({scope:'assigned'})),proof,maps,queue,openQueue);bottom.append(printInfo,productionChecks,rulesBox,holoLayoutTools,actions);
   const status=el('p',undefined,'so-status muted tiny');status.setAttribute('role','status');
   page.append(header,summary,toolbar,body,bottom,status);
   const returnBtn=btn('← Set Organizer',()=>tab(ID));returnBtn.hidden=true;$('studio').querySelector('.card-actions .buttonbar')?.prepend(returnBtn);
@@ -84,6 +213,8 @@
     else {front.replaceChildren(el('span','＋','so-plus'),el('strong',r.title||'Unnamed slot'),el('span',M.label(r),'tiny'),el('span','Create card','tiny'));}
     cell.append(front);
     const text=el('div',undefined,'so-tile-text');text.append(el('strong',r.title||c?.title||'Unnamed slot'),el('span',M.label(r),'tiny muted'));
+    const accepted=M.approvedPrintedType(c,r);
+    if(accepted)text.append(el('span','Printed type accepted · '+accepted.label,'so-good'));
     const badge=el('span',c?(issues.length?issues.join(' · '):'✓ Linked'):'Unlinked',issues.length?'so-issue':'so-good');badge.title=badge.textContent;text.append(badge);cell.append(text);
     const bar=el('div',undefined,'so-tile-actions');bar.append(btn(c?'Change source':'Choose from pile',()=>chooseCard(r)));
     if(config())bar.append(btn('Slot data',()=>editSlotData(r)));
@@ -112,7 +243,11 @@
       rematch.hidden=!cfg;extra.hidden=!cfg||cfg.count>=cfg.max;sync.hidden=!cfg;maps.hidden=!cfg;rulesBox.hidden=!cfg;queue.hidden=!cfg;openQueue.hidden=!cfg;
       saveButton.disabled=!counts.linked;proof.disabled=counts.linked<1;
       if(cfg){
-        const plan=cfg.plans[cfg.count],rules=lookup.get(cfg.rulesId);
+        const plan=M.printLayout(p),rules=lookup.get(cfg.rulesId);
+        holoLayoutTools.hidden=false;holoLayoutSelect.value=plan.layoutMode;
+        holoLayoutNote.textContent=plan.layoutMode==='pack'?'Original pack-aligned holo stacks.':
+          plan.layoutMode==='type'?plan.holoBatches.map(b=>b.group+': '+b.sheets.length+' sheet'+(b.sheets.length===1?'':'s')).join(' · '):
+          'Same sheet count; mixed boundary sheets may share a paper pattern. Use the new holo pickup map.';
         const R=globalThis.MNC_RULES_CARD,generated=R?.is(rules);
         let info='';
         if(generated&&rules.rulesInsert.version===2){
@@ -125,11 +260,16 @@
         ruleButton.textContent=rules?'Change insert':'Link existing insert';
         openRules.hidden=!rules;openRules.textContent=generated?'Edit rules card':'Edit existing insert';
         newRules.hidden=!!generated;newRules.textContent=rules?'Use quick-start rules':'Create rules card';
-        const issues=M.blockers(p);
+        let issues;
+        try{issues=M.blockers(p);}catch(e){issues=['Production plan check failed: '+(e.message||String(e))];}
+        renderProductionChecks(p,issues);
         printInfo.textContent=plan.stats.packs+' packs · '+plan.stats.sheets+' sheets ('+plan.stats.standardSheets+' plain, '+plan.stats.holoSheets+' holo) · '+(plan.sheets.length*2)+' duplex pages. '+(M.queueMatches(p)?'Queue matches plan.':issues.length?issues.length+' production checks remaining.':'Ready to build queue.');
         queue.title=issues.length?issues.slice(0,4).join('\n'):'Replace the queue with the verified plan';queue.disabled=!!issues.length;sync.disabled=!counts.linked;
         extra.title='Add another Secret Rare meme slot; the precomputed sheet plan keeps holo separate.';
-      }else printInfo.textContent='Create an independent set project or build a test proof from linked cards.';
+      }else{
+        renderProductionChecks(p,[],false);holoLayoutTools.hidden=true;
+        printInfo.textContent='Create an independent set project or build a test proof from linked cards.';
+      }
       let selected=items.filter(({r,c,issues})=>filter==='all'||filter==='missing'&&!c||filter==='review'&&c&&issues.length||filter==='linked'&&c||filter==='holo'&&M.holo(r)||filter==='secret'&&r.classification==='Secret');
       if(query.trim())selected=MNC_SEARCH.search(MNC_SEARCH.index(selected,[{read:x=>x.r.title,weight:1.4},{read:x=>x.c?.title,weight:1.1},{read:x=>M.label(x.r)},{read:x=>M.numbered(x.r)+' '+x.r.number+' '+M.pad(x.r.number)},{read:x=>x.r.rarity}]),query,selected.length).records;
       grid.replaceChildren();grid.style.setProperty('--so-width',size.value+'px');
@@ -137,7 +277,13 @@
       if(!selected.length)grid.append(el('p','No slots match this filter.','muted'));
       body.scrollTop=scrolled;
       if(lastSlot){const target=grid.querySelector('[data-slot="'+lastSlot+'"]');if(target){target.scrollIntoView({block:'nearest'});target.classList.add('so-returned');}lastSlot=0;}
-    }catch(e){message('Set Organizer: '+e.message,true);console.error(e);}
+    }catch(e){
+      if(config()){
+        queue.disabled=true;
+        renderProductionChecks(state,['Production check could not finish: '+(e.message||String(e))]);
+      }
+      message('Set Organizer: '+e.message,true);console.error(e);
+    }
     finally{rendering=false;}
   }
   search.oninput=()=>{query=search.value;lastSlot=0;body.scrollTop=scrollTop=0;render();};
@@ -328,12 +474,14 @@
     if(bad.length)throw Error(bad.length+' artwork source(s) cannot load. Fix the artwork before printing: '+bad.slice(0,5).join(', '));
   }
   async function buildQueue(){
-    const project=state,prepared=M.sheets(project),cfg=config(),plan=cfg.plans[cfg.count],sig=JSON.stringify(prepared);
+    const project=state,prepared=M.sheets(project),cfg=config(),plan=M.printLayout(project),sig=JSON.stringify(prepared);
     message('Checking linked artwork before preparing the final print queue…');
     await checkArt(project,[...new Set(prepared.flatMap(s=>s.slots).filter(Boolean))].map(cardById));
     if(state!==project||JSON.stringify(M.sheets(project))!==sig)throw Error('Set changed during artwork checks; run again.');
-    if(!confirm('Replace current print queue with '+plan.stats.sheets+' slit-cut sheets? '+plan.stats.standardSheets+' plain sheets first, '+plan.stats.holoSheets+' holo sheets last. Digital foil preview will be OFF for physical sticker film.')){message('Queue unchanged.');return;}
-    project.sheets=prepared;project.includeFinishPreview=false;cfg.queue={count:cfg.count,seed:plan.seed};
+    const regrouped=plan.layoutMode!=='pack';
+    if(!confirm('Replace current print queue with '+plan.stats.sheets+' slit-cut sheets? '+plan.stats.standardSheets+' plain sheets first, '+plan.stats.holoSheets+' holo sheets last. Digital foil preview will be OFF for physical sticker film.'+
+      (regrouped?' Standard cut stacks stay unchanged; holo cards are regrouped. Download NEW collation maps after building and pick holo cards by pack/sheet/cell.':''))){message('Queue unchanged.');return;}
+    project.sheets=prepared;project.includeFinishPreview=false;cfg.queue={count:cfg.count,seed:plan.seed,holoLayoutMode:plan.layoutMode};
     project.lx26PrintPlan=M.copy(plan);persist();tab('production');window.MNC_chooseProofSheet?.(0);
   }
   async function buildTest(){
@@ -352,10 +500,23 @@
     project.includeFinishPreview=false;if(config())config().queue=null;delete project.lx26PrintPlan;persist();tab('production');window.MNC_chooseProofSheet?.(0);
   }
   function exportMaps(){
-    const cfg=config(),p=cfg.plans[cfg.count],rs=M.rows(state),name=n=>n==='RULES'?'Rules insert':n==null?'':rs[n-1]?.title||'Unassigned',num=(n,pack)=>Number.isInteger(n)?M.pad(n)+'/100':n==='RULES'?(globalThis.MNC_RULES_CARD?.serialForPack(state,pack)||'RULES'):'';
+    const cfg=config(),p=M.printLayout(state),rs=M.rows(state),name=n=>n==='RULES'?'Rules insert':n==null?'':rs[n-1]?.title||'Unassigned',num=(n,pack)=>Number.isInteger(n)?M.pad(n)+'/100':n==='RULES'?(globalThis.MNC_RULES_CARD?.serialForPack(state,pack)||'RULES'):'';
+    const grouped=p.layoutMode!=='pack',suffix=p.layoutMode==='type'?'_Holo_By_Type':p.layoutMode==='compact'?'_Holo_Compact':'';
+    if((grouped||cfg.queue)&&!M.queueMatches(state))throw Error('Build the selected print sheets before downloading the final collation maps.');
     const csv=(name,headers,records)=>downloadText([headers,...records].map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n'),name,'text/csv;charset=utf-8');
-    csv('LX26_'+p.stats.packs+'_Pack_Manifest.csv',['Pack','Kind','Profile','Position','Collector number','Card','Finish'],p.packs.flatMap(k=>[...k.numbers,'RULES'].map((n,i)=>[k.id,k.kind,k.profile,i+1,num(n,k.id),name(n),n==='RULES'||!M.holo(rs[n-1])?'Standard':'Holographic'])));
-    csv('LX26_'+p.stats.sheets+'_Sheet_Cut_Stack_Map.csv',['Sheet','Front page','Back page','Batch','Finish','Stack position','Front cell','Row','Column','Pack','Position','Collector number','Card'],p.sheets.flatMap((s,i)=>s.slots.map((x,j)=>[s.id,2*i+1,2*i+2,s.batch,s.finish,s.stackIndex,j+1,Math.floor(j/4)+1,j%4+1,x.pack,x.position,num(x.number,x.pack),name(x.number)])));
+    const locations=new Map();
+    for(const s of p.sheets)for(const [i,x] of s.slots.entries())if(x.number!==null&&x.pack!=='SPARE')locations.set(x.pack+'|'+x.position,{sheet:s.id,cell:i+1,group:s.holoGroup||''});
+    const packHeaders=['Pack','Kind','Profile','Position','Collector number','Card','Finish',...(grouped?['Sheet','Front cell','Holo group']:[])];
+    const records=p.packs.flatMap(k=>[...k.numbers,'RULES'].map((n,i)=>{
+      const row=[k.id,k.kind,k.profile,i+1,num(n,k.id),name(n),n==='RULES'||!M.holo(rs[n-1])?'Standard':'Holographic'];
+      const loc=locations.get(k.id+'|'+(i+1));return grouped?[...row,loc?.sheet,loc?.cell,loc?.group]:row;
+    }));
+    csv('LX26_'+p.stats.packs+'_Pack_Manifest'+suffix+'.csv',packHeaders,records);
+    csv('LX26_'+p.stats.sheets+'_Sheet_Cut_Stack_Map'+suffix+'.csv',['Sheet','Front page','Back page','Batch','Finish','Stack position','Front cell','Row','Column','Pack','Position','Collector number','Card',...(grouped?['Holo group']:[])],
+      p.sheets.flatMap((s,i)=>s.slots.map((x,j)=>[s.id,2*i+1,2*i+2,s.batch,s.finish,s.stackIndex,j+1,Math.floor(j/4)+1,j%4+1,x.pack,x.position,num(x.number,x.pack),name(x.number),...(grouped?[s.holoGroup||'']:[])])));
+    if(grouped){
+      csv('LX26_'+p.stats.packs+'_Holo_Pickup_By_Pack'+suffix+'.csv',packHeaders,records.filter(r=>r[6]==='Holographic'));
+    }
   }
   async function saveCurated(){
     const p=state,q=M.curated(p);

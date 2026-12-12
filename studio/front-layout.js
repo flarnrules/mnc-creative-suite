@@ -789,6 +789,17 @@ globalThis.MNC_FRONT = (() => {
     },{adjustBox:true,empty:t.background!=='solid'&&!t.strokeWidth,hit:'edge'});
     return t.background!=='native';
   }
+  // Explicitly added per-card layer. Never alter or replace the native footer.
+  function addStandaloneRarity(scene,ctx,c){
+    const spec=MNC_LAYOUT.get(c,'standaloneRarity');
+    if(spec?.enabled!==true)return;
+    const size=40,base={x:(CW-size)/2,y:(CH-size)/2,w:size,h:size};
+    scene.add('standaloneRarity',base,(paint,rect)=>{
+      const ink=spec.color||footerInk(ctx,rect,'#ffffff').ink;
+      return drawCardRarity(paint,c,rect.x+rect.w/2,rect.y+rect.h/2,Math.min(rect.w,rect.h),ink);
+    },{adjustBox:true,empty:!rarityKind(c.rarity),foilText:true});
+  }
+
   function addRarity(scene,ctx,c,layout,ink){
     const t=footerTreatment(layout.footerTreatment),kind=rarityKind(c.rarity),right=t.rarityPosition==='right'||t.rarityPosition==='auto'&&layout.footerPosition==='center';
     const width=t.raritySize,base={x:right?708-width:(CW-width)/2,y:1020-t.raritySize,w:width,h:t.raritySize};
@@ -1027,6 +1038,6 @@ globalThis.MNC_FRONT = (() => {
   return {groups,textFields,settings,editable,effective,offset,box,style,textOffset,draw,paintNameplate,drawCredit,creditLabel,
     addHeader,centerHeader,centeredHeaderGeometry,attributionBox,addCollection,footerReserve,numberBox,collectionIconBox,typeIconBox,drawTypeIcon,
     footerMode,usesSharedFooter,isSharedFooterLayer,hasAlignedFooter,sharedFooterSettings,footerSettingsFor,startingFooterMode,
-    setFooterMode,unlockFooter,scaleFooterText,footerLayers,creditLayoutSettings,autoFooter,autoFooterGeometry,footerBand,compactCreditBox,characterDivider,addFooterDivider,footerTreatment,addFooterBacking,rarityKind,drawRarity,drawCardRarity,badgeActive,badgeBase,badgeBoxes,
+    setFooterMode,unlockFooter,scaleFooterText,footerLayers,creditLayoutSettings,autoFooter,autoFooterGeometry,footerBand,compactCreditBox,characterDivider,addFooterDivider,footerTreatment,addFooterBacking,rarityKind,drawRarity,drawCardRarity,addStandaloneRarity,badgeActive,badgeBase,badgeBoxes,
     episodeBadgeBox,drawEpisodeBadge,wrap,values,hex,mix,tone,surfaceText,emojiFont};
 })();

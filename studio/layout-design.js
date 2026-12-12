@@ -7,7 +7,7 @@ globalThis.MNC_LAYOUT = (() => {
     headerSubtype:'Subtype', cornerIcon:'Type symbol', art:'Artwork', cutout:'Artwork cutout', overlay:'Artwork overlay',
     shade:'Text shading', plate:'Nameplate', title:'Card title', match:'Matchups',
     typeRule:'Shared type rule', ruleTitle:'Power name', timing:'Power timing', rule:'Power text',
-    quote:'Quote', copyRule:'Content divider', footerPanel:'Footer panel', footerBacking:'Footer background & border', footerRarity:'Rarity symbol', setBadge:'Set Badge', badgeRarity:'Badge rarity', badgeIcon:'Badge set symbol', badgeCode:'Badge abbreviation', badgeNumber:'Card number', footerLine:'Footer divider',
+    quote:'Quote', copyRule:'Content divider', footerPanel:'Footer panel', footerBacking:'Footer background & border', footerRarity:'Rarity symbol', standaloneRarity:'Standalone rarity', setBadge:'Set Badge', badgeRarity:'Badge rarity', badgeIcon:'Badge set symbol', badgeCode:'Badge abbreviation', badgeNumber:'Card number', footerLine:'Footer divider',
     artist:'Credits & source', footer:'Set Abbrev', setIcon:'Set Symbol', number:'Card number',
     rulesPanel:'Readable rules paper', rulesText:'Rules text & separate serial',
     foilImprint:'Foil pattern imprint', seasonMeta:'Season information', seasonGrid:'Season film scorecard',
@@ -47,6 +47,11 @@ globalThis.MNC_LAYOUT = (() => {
     for(const [id,input] of Object.entries(value.layers||{}).slice(0,200)){
       if(!legal(id)||!input||typeof input!=='object')continue;
       const change={};
+      if(id==='standaloneRarity'){
+        if(input.enabled!==true)continue;
+        change.enabled=true;
+        if(MNC_FRONT.hex(input.color))change.color=input.color;
+      }
       for(const key of geometryKeys)if(Number.isFinite(input[key]))change[key]=bounded(key,input[key]);
       if(input.hidden===true&&id!=='background')change.hidden=true;
       if(id!=='background'){
@@ -156,6 +161,19 @@ globalThis.MNC_LAYOUT = (() => {
 
   function layerEdit(card,id){
     return editable(card).layers[id]??={};
+  }
+
+  function enableStandaloneRarity(card){
+    const edit=layerEdit(card,'standaloneRarity');
+    edit.enabled=true;
+    delete edit.hidden;
+    return edit;
+  }
+
+  function removeStandaloneRarity(card){
+    const layout=card.layoutDesign;
+    if(layout?.layers)delete layout.layers.standaloneRarity;
+    if(layout?.order)layout.order=layout.order.filter(id=>id!=='standaloneRarity');
   }
 
   function cleanLayer(card,id){
@@ -403,6 +421,6 @@ globalThis.MNC_LAYOUT = (() => {
   }
 
   return {labels,normalize,editable,get,hidden,geometry,bounded,transform,full,background,linear,scene,
-    layerEdit,cleanLayer,artFlow,canFollowArt,shiftArtFlow,replaceBackground,backgroundStart,
+    layerEdit,enableStandaloneRarity,removeStandaloneRarity,cleanLayer,artFlow,canFollowArt,shiftArtFlow,replaceBackground,backgroundStart,
     textBox,textLayer,contentBox,addTitle,addIcon,addCredits,addEpisodeBadge,addOverlay,starters,applyStarter};
 })();

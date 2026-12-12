@@ -1050,6 +1050,17 @@
       action(host,'Follow Secret Rare default',()=>change(c=>delete c.secretRarityGlyph,{sync:true}));
     }
   }
+  function standaloneRarityFields(card){
+    const spec=model.get(card,'standaloneRarity')||{};
+    const host=fields('Standalone rarity');
+    host.append(node('p','Uses this card’s assigned rarity. The existing footer is unchanged.','ld-muted'));
+    if(!front.rarityKind(card.rarity))host.append(node('p','Assign a rarity below to display the symbol.','ld-muted'));
+    input(host,'Rarity ink',spec.color||'#ffffff',(c,v)=>{model.layerEdit(c,'standaloneRarity').color=v;},{type:'color',live:true});
+    action(host,'Automatic rarity ink',()=>change(c=>{delete model.layerEdit(c,'standaloneRarity').color;},{sync:true}));
+    action(host,'Remove rarity layer',()=>change(c=>model.removeStandaloneRarity(c),{sync:true}),'ld-remove');
+    rarityContent(card);
+  }
+
   function badgeIconContent(card){
     const symbols=MNC_SYMBOLS,shared=editingSharedFooter(),host=fields(shared?'Content · default set symbol':'Content · set symbol');
     const {symbol,id}=symbols.cardSymbol(state,card,'collection');
@@ -1461,6 +1472,7 @@
         if(!typeDraft){const host=fields('Footer design scope');if(front.usesSharedFooter(card))action(host,'Edit project footer default',()=>window.MNC_editSharedFooter(MNC_TYPE_DESIGN.idFor(card),'artist',card));else{action(host,'Link to project footer default',()=>change(c=>front.setFooterMode(c,'shared'),{sync:true}));if(card.family==='Character')action(host,'Link to Character footer default',()=>change(c=>front.setFooterMode(c,'character'),{sync:true}));}}
         break;
       }
+      case 'standaloneRarity': standaloneRarityFields(card);break;
       case 'match': matchFields(card);break;
       case 'cornerIcon':
       case 'setIcon': symbolFields(layer,card);break;
@@ -1877,13 +1889,29 @@
     finally{button.disabled=!current();}
   };
 
-  $('ldAdd').onclick=()=>change(card=>{
-    const layer=window.MNC_newExtraLayer($('ldNewLayer').value);
-    if(layer.style==='image')layer.assetId=card.sourceAssetId||'';
-    (card.layers??=[]).push(layer);
-    selected='extra:'+layer.id;
-    mode='properties';
-  },{sync:true});
+  $('ldAdd').onclick=()=>{
+    if(editingSharedFooter()||!current())return;
+    const kind=$('ldNewLayer').value;
+    if(kind==='rarity'){
+      const card=current();
+      change(c=>{
+        model.enableStandaloneRarity(c);
+        selected='standaloneRarity';
+        mode='properties';
+      },{sync:true});
+      const assigned=!!front.rarityKind(card.rarity);
+      showPane(assigned?'canvas':'edit');
+      message(assigned?'Standalone rarity selected. Drag to place it; existing footer unchanged.':'Choose a rarity in Properties to display the symbol.');
+      return;
+    }
+    change(card=>{
+      const layer=window.MNC_newExtraLayer(kind);
+      if(layer.style==='image')layer.assetId=card.sourceAssetId||'';
+      (card.layers??=[]).push(layer);
+      selected='extra:'+layer.id;
+      mode='properties';
+    },{sync:true});
+  };
 
   const preset=$('ldPreset');
   preset.onchange=()=>{$('ldApply').disabled=!preset.value;};

@@ -67,3 +67,30 @@
 .release-design-dialog{width:min(580px,calc(100vw - 32px));max-height:90vh;overflow:auto}.release-design-dialog .label{margin:6px 0}.release-design-dialog .buttonbar{flex-wrap:wrap}.release-design-dialog .toggle{margin:8px 0}.so-picker .field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}.so-picker .so-picker-results>button:not(.so-picker-row){display:block;width:100%;text-align:left;margin:3px 0}
 
 .release-design-dialog .toggle{display:flex;justify-content:flex-start;align-items:flex-start;gap:9px;line-height:1.4}.release-design-dialog .toggle input{width:auto;flex:0 0 auto;margin-top:3px}.release-design-dialog h3{font-size:19px;margin:0 0 8px}
+
+/* Full validation list stays visible alongside the guarded print action. */
+.so-production-checks{border:1px solid #9a7140;background:var(--panel2,#222c27);border-radius:6px;padding:6px 8px;color:var(--text);font-size:12px;min-width:0}
+.so-production-checks>summary{cursor:pointer;font-weight:700;color:#efc58b;overflow-wrap:anywhere}
+.so-production-checks.so-checks-passed{border-color:var(--line)}
+.so-checks-passed>summary{color:#b5d7bc}
+.so-check-list{list-style:none;padding:0;margin:6px 0;display:grid;gap:4px;max-height:min(22dvh,190px);overflow:auto;overscroll-behavior:contain}
+.so-check-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 3px;border-top:1px solid var(--line);min-width:0}
+.so-check-item span{flex:1;min-width:0;overflow-wrap:anywhere}
+.so-check-item button,.so-copy-checks{font-size:11px;padding:4px 8px;min-height:28px;flex:none}
+@media(max-width:700px){.so-check-list{max-height:min(20dvh,135px)}.so-check-item{align-items:flex-start}.so-check-item button,.so-copy-checks{min-height:34px}}
+
+/* Explicit, roster-only adoption preview. */
+.so-production-checks .so-check-actions{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.so-label-review{width:min(94vw,690px);max-width:690px}
+.so-label-review-summary{font-size:13px;font-weight:700}
+.so-label-review-list{display:grid;gap:6px;max-height:min(50dvh,455px);overflow:auto;overscroll-behavior:contain;padding:3px 2px;margin-bottom:8px}
+.so-label-review-row,.so-label-review-skip{display:grid;gap:3px;border:1px solid var(--line);border-radius:5px;padding:7px;overflow-wrap:anywhere;font-size:12px}
+.so-label-review-row strong{color:var(--text)}
+.so-label-review-skip{color:#efc58b}
+.so-label-review-list h4{margin:6px 0 2px}
+
+.so-printed-type-choice{display:flex;align-items:flex-start;gap:9px;cursor:pointer}
+.so-printed-type-choice input{width:auto;flex:none;margin-top:3px}
+.so-printed-type-choice>div{display:grid;gap:3px;min-width:0}
+
+.so-holo-layout-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}.so-holo-layout-tools .label{margin:0;min-width:0;flex:0 1 270px}.so-holo-layout-tools select{max-width:100%}.so-holo-layout-tools .tiny{flex:1;min-width:120px;overflow-wrap:anywhere}

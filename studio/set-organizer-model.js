@@ -384,6 +384,130 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
     if(p.setOrganizerProduction){p.setOrganizerProduction.roster[r.number-1].title=title;p.setOrganizerProduction.queue=null;}
     else p.setPlan.groups.flatMap(g=>g.slots).find(x=>x.id===r.nativeId).name=title;
   }
+  // The planned role is used only for pack collation. A finished card may
+  // intentionally use a different/legacy design or freeform rules block.
+  // Explicit approvals are tied to that exact linked card and role; they
+  // do not change the card, stop rarity checks, or permit broken assemblies.
+  function protectedPrintedIdentity(c,r){
+    const special=new Set(['Movie','Season','Mega','Mega Character','The Golden Jupie','Golden Jupie']);
+    return special.has(c?.family)||special.has(r?.family);
+  }
+  function printedRoleSignature(c){
+    return JSON.stringify(['family','parentFamily','characterCategory','characterType','characterSubtype','roleSubtype','subtype'].map(k=>str(c?.[k])));
+  }
+  function plannedRoleSignature(r){
+    return JSON.stringify([r.number,str(r.family),str(r.subtype),str(r.subsubtype)]);
+  }
+  function printedRoleLabel(c){
+    const role=str(c?.family)||'(no family)';
+    if(role==='Character')return [role,str(c.characterCategory)||'(freeform / no category)',str(c.characterType),str(c.characterSubtype)].filter(Boolean).join(' · ');
+    if(role==='Item')return [role,str(c.roleSubtype||c.subtype)||'(generic Item)'].join(' · ');
+    return [role,str(c?.roleSubtype||c?.subtype)].filter(Boolean).join(' · ');
+  }
+  function approvedPrintedType(c,r){
+    const a=r?.printedTypeApproval;
+    if(!c||!r||globalThis.MNC_RULES_CARD?.is(c)||protectedPrintedIdentity(c,r))return null;
+    return a?.version===1&&a.cardId===c.id&&r.cardId===c.id&&a.cardRole===printedRoleSignature(c)&&a.planRole===plannedRoleSignature(r)?a:null;
+  }
+  function finishedRole(c,r){
+    const standard=['Character','Item','Critic','Jupie Award'];
+    if(protectedPrintedIdentity(c,r))return {error:'Movie/episode, Season, Mega assembly and special-card identities need separate review.'};
+    if(!standard.includes(c.family)||!standard.includes(r.family))return {error:'This is a custom or legacy printed family.'};
+    const next={family:c.family,subtype:'',subsubtype:''};
+    if(c.family==='Character'){
+      next.subtype=str(c.characterCategory);
+      if(!next.subtype)return {error:'Freeform Character; no standard category is assigned.'};
+      if(key(next.subtype)==='creature'){
+        next.subtype='Creature';next.subsubtype=str(c.characterType);
+        if(!next.subsubtype)return {error:'Freeform Creature; no standard creature type is assigned.'};
+      }
+    }else if(c.family==='Item'){
+      // An ordinary Item does not need a subtype. The plan validator counts
+      // its Item family, not a Weapon/Shield/Food/Meme subtype.
+      next.subtype=str(c.roleSubtype||c.subtype);
+    }
+    if(!roleMatches(c,{...r,...next}))return {error:'This printed type differs from the planned role.'};
+    return {role:next};
+  }
+  function previewFinishedLabels(p){
+    const cfg=p.setOrganizerProduction;
+    if(cfg?.version!==1||!cfg.plans?.[cfg.count])throw Error('Open the current LX26 production plan first.');
+    const roster=copy(cfg.roster),original=rows(p),roles=[],skipped=[],exceptions=[];
+    const reviewRole=(c,r,reason)=>{
+      const detail={number:r.number,cardId:c.id,title:str(c.title)||r.title,plannedType:label(r),printedType:printedRoleLabel(c),reason,
+        cardRole:printedRoleSignature(c),planRole:plannedRoleSignature(r)};
+      if(protectedPrintedIdentity(c,r))skipped.push(detail);else exceptions.push(detail);
+    };
+    for(const r of original){
+      const c=findCard(p,r);
+      if(!c||globalThis.MNC_RULES_CARD?.is(c)||c.id===cfg.rulesId)continue;
+      const target=roster[r.number-1],name=str(c.title);
+      if(!titleMatches(c,r)){
+        if(name&&name.length<=300)target.title=name;
+        else skipped.push({number:r.number,title:r.title,reason:'The finished card needs a nonempty name (max 300 characters).'});
+      }
+      if(!roleMatches(c,r)&&!approvedPrintedType(c,r)){
+        const review=finishedRole(c,r);
+        if(review.error){reviewRole(c,r,review.error);continue;}
+        roles.push({r,c,role:review.role});
+      }
+    }
+    const cross=[];
+    for(const item of roles){
+      if(item.r.family===item.role.family)Object.assign(roster[item.r.number-1],item.role);
+      else cross.push(item);
+    }
+    function test(candidate){
+      for(const [n,plan] of Object.entries(cfg.plans)){
+        const count=Number(n);
+        if(Number.isInteger(count)&&count>=cfg.count&&count<=candidate.length){
+          try{validatePlan(plan,candidate.slice(0,count));}
+          catch(e){return (count===cfg.count?'Current plan':'Saved '+count+'-card plan')+': '+(e.message||String(e));}
+        }
+      }
+      return '';
+    }
+    if(cross.length){
+      const combined=copy(roster);
+      for(const {r,role} of cross)Object.assign(combined[r.number-1],role);
+      if(!test(combined)){
+        for(const {r,role} of cross)Object.assign(roster[r.number-1],role);
+      }else{
+        for(const {r,c,role} of cross){
+          const candidate=copy(roster);Object.assign(candidate[r.number-1],role);
+          const reason=test(candidate);
+          if(reason)reviewRole(c,r,'Changing the planned role would alter the pack mix — '+reason);
+          else Object.assign(roster[r.number-1],role);
+        }
+      }
+    }
+    const changes=[];
+    for(const r of original){
+      const next=roster[r.number-1],nameChanged=r.title!==next.title,typeChanged=label(r)!==label(next);
+      if(nameChanged||typeChanged){
+        if(typeChanged)delete next.printedTypeApproval;
+        changes.push({number:r.number,cardId:r.cardId,nameChanged,typeChanged,
+          before:{title:r.title,type:label(r)},after:{title:next.title,type:label(next)}});
+      }
+    }
+    exceptions.sort((a,b)=>a.number-b.number);
+    const signature=JSON.stringify({changes,exceptions,skipped});
+    return {roster,changes,exceptions,skipped,signature};
+  }
+  function acceptFinishedLabels(p,expectedSignature,approvedNumbers=[]){
+    const result=previewFinishedLabels(p);
+    if(result.signature!==expectedSignature)throw Error('The card assignments or checks changed. Reopen the review before applying.');
+    if(!Array.isArray(approvedNumbers))throw Error('Select the intended printed-type exceptions.');
+    const wanted=new Set(approvedNumbers),available=new Map(result.exceptions.map(x=>[x.number,x]));
+    if([...wanted].some(n=>!available.has(n)))throw Error('A selected exception is no longer eligible. Reopen the review.');
+    const approved=result.exceptions.filter(x=>wanted.has(x.number));
+    for(const e of approved){
+      result.roster[e.number-1].printedTypeApproval={version:1,cardId:e.cardId,cardRole:e.cardRole,planRole:e.planRole,label:e.printedType};
+    }
+    if(result.changes.length||approved.length)p.setOrganizerProduction.roster=result.roster;
+    return {...result,approved,remaining:result.skipped.length+result.exceptions.length-approved.length};
+  }
+
   function metadataMatches(p,c,r){
     const meta=MNC_CARD_METADATA;
     return c.rarity===r.rarity&&cardNumber(c)===r.number&&(r.classification==='Secret'?c.classification==='Secret'&&Number(str(c.collectorNumber).split('/')[1])===100:c.classification!=='Secret'&&/^\d+$/.test(str(c.collectorNumber)))&&meta.isPromo(c,p.catalogCollections?.[c.collectionId])&&c.slotCopy?.number===r.number&&c.slotCopy?.baseTarget===100;
@@ -395,7 +519,7 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
     const out=[];
     if(!r.title)out.push('Name the slot');
     if(!titleMatches(c,r))out.push('Name differs');
-    if(!roleMatches(c,r))out.push(c.family==='Movie'&&expectedEpisode(r)?'Wrong episode (expected EP '+expectedEpisode(r)+')':'Type differs');
+    if(!roleMatches(c,r)&&!approvedPrintedType(c,r))out.push(c.family==='Movie'&&expectedEpisode(r)?'Wrong episode (expected EP '+expectedEpisode(r)+')':'Type differs');
     else if(p.setOrganizerProduction&&expectedEpisode(r)&&movieEpisode(c)!==expectedEpisode(r))out.push('Link episode '+expectedEpisode(r));
     if(p.setOrganizerProduction&&!metadataMatches(p,c,r))out.push('Number / rarity / set');
     if(c.family==='Season'){
@@ -429,16 +553,75 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
     }else if(!hasArtwork(p,rule))out.push('The linked rules insert needs artwork, or create a generated rules card.');
     return out;
   }
+  // Print-only imposition choice. The verified pack plan, pack contents and
+  // numbered rules copies are not shuffled or rewritten.
+  const holoLayoutMode=p=>['compact','type'].includes(p?.setOrganizerProduction?.holoLayoutMode)?p.setOrganizerProduction.holoLayoutMode:'pack';
+  const holoTypeOrder=['Critics','Movies','Characters and Mega','Jupie awards','Items and memes','Seasons','Secret rares','Other holo'];
+  function holoType(p,r){
+    if(r.rarity==='Secret Rare'||r.classification==='Secret')return 'Secret rares';
+    const c=findCard(p,r),f=c?.family||family(r);
+    if(r.family==='The Golden Jupie'||['Jupie Award','The Golden Jupie','Golden Jupie','Award'].includes(f))return 'Jupie awards';
+    if(f==='Critic'||f==='Member'&&family(r)==='Critic')return 'Critics';
+    if(f==='Movie')return 'Movies';
+    if(['Character','Mega','Mega Character'].includes(f))return 'Characters and Mega';
+    if(['Item','Meme'].includes(f))return 'Items and memes';
+    if(f==='Season')return 'Seasons';
+    return 'Other holo';
+  }
+  function printLayout(p,mode=holoLayoutMode(p)){
+    const cfg=p.setOrganizerProduction,base=cfg?.plans?.[cfg.count];
+    if(!base)throw Error('Load a production plan first.');
+    if(mode==='pack')return {...base,layoutMode:'pack'};
+    if(!['compact','type'].includes(mode))throw Error('Unknown holo sheet grouping.');
+    const plain=base.sheets.filter(s=>s.finish==='Standard'),rs=new Map(rows(p).map(r=>[r.number,r]));
+    const source=base.sheets.filter(s=>s.finish==='Holographic').flatMap(s=>s.slots).filter(e=>e.number!==null);
+    const groups=new Map(holoTypeOrder.map(g=>[g,[]]));
+    for(const e of source){
+      const r=rs.get(e.number);
+      if(!r||!holo(r))throw Error('Invalid holo card in the saved plan.');
+      groups.get(holoType(p,r)).push({...e});
+    }
+    const entries=[...groups].filter(([,list])=>list.length);
+    for(const [,list] of entries)list.sort((a,b)=>a.number-b.number||String(a.pack).localeCompare(String(b.pack))||a.position-b.position);
+    const labelFor=e=>holoType(p,rs.get(e.number));
+    const runs=mode==='type'?entries.map(([group,list])=>({group,list})):
+      [{group:'Compact holo',list:entries.flatMap(([,list])=>list)}];
+    const foils=[],holoBatches=[];
+    for(const [i,run] of runs.entries()){
+      const batch='H-'+String(i+1).padStart(2,'0'),size=Math.ceil(run.list.length/8),ids=[];
+      for(let j=0;j<size;j++){
+        const cells=run.list.slice(j*8,j*8+8),labels=[...new Set(cells.map(labelFor))];
+        const id='S-'+String(plain.length+foils.length+1).padStart(2,'0');
+        const slots=cells.map(e=>({...e}));
+        while(slots.length<8)slots.push({number:null,pack:'BLANK',position:0});
+        foils.push({id,batch,finish:'Holographic',suiteFinish:'Prism',stackIndex:j+1,stackSize:size,holoGroup:labels.join(' / '),slots});
+        ids.push(id);
+      }
+      holoBatches.push({id:batch,group:run.group,sheets:ids,cards:run.list.length});
+    }
+    // A second independent check that every original pack position (and
+    // spare) survives exactly once; only holo positions on paper can move.
+    const before=source.map(e=>JSON.stringify([e.pack,e.position,e.number])).sort();
+    const after=foils.flatMap(s=>s.slots).filter(e=>e.number!==null).map(e=>JSON.stringify([e.pack,e.position,e.number])).sort();
+    if(JSON.stringify(before)!==JSON.stringify(after))throw Error('Holo regrouping changed physical card allocations.');
+    const sheets=[...plain,...foils];
+    const plainBatches=base.batches.filter(b=>b.plainSheets.length).map(b=>({id:b.id,kind:b.kind,layout:b.layout,packIds:b.packIds,
+      plainSheets:b.plainSheets,placements:b.placements.map(x=>({pack:x.pack,plainCells:x.plainCells,plainCounts:x.plainCounts}))}));
+    const stats={...base.stats,sheets:sheets.length,holoSheets:foils.length,holoBlanks:foils.length*8-source.length,batches:plainBatches.length+holoBatches.length};
+    return {schema:'mnc-lx26-print-layout-v1',layoutMode:mode,seed:base.seed,baseTarget:base.baseTarget,
+      packs:base.packs,spares:base.spares,sheets,stats,plainBatches,holoBatches};
+  }
+
   function sheets(p){
     const problems=blockers(p);if(problems.length)throw Error(problems.slice(0,5).join('\n'));
     const c=p.setOrganizerProduction,rule=byId(p,c.rulesId),R=globalThis.MNC_RULES_CARD;
     const serials=R?.is(rule)?new Map(R.packCopies(p,rule).map(x=>[x.pack,x.card?.id])):new Map();
-    return c.plans[c.count].sheets.map(s=>({id:s.id,cutMode:'slit',finish:s.suiteFinish,slots:s.slots.map(e=>e.number===null?'':e.number==='RULES'?(serials.get(e.pack)||c.rulesId):c.links[e.number])}));
+    return printLayout(p).sheets.map(s=>({id:s.id,cutMode:'slit',finish:s.suiteFinish,...(s.holoGroup?{holoGroup:s.holoGroup}:{}),slots:s.slots.map(e=>e.number===null?'':e.number==='RULES'?(serials.get(e.pack)||c.rulesId):c.links[e.number])}));
   }
   function queueMatches(p){
     const c=p.setOrganizerProduction;
-    if(!c?.queue)return false;
-    try{return !p.includeFinishPreview&&JSON.stringify(sheets(p))===JSON.stringify(p.sheets.map(s=>({id:s.id,cutMode:s.cutMode,finish:s.finish,slots:s.slots})));}catch{return false;}
+    if(!c?.queue||(c.queue.holoLayoutMode||'pack')!==holoLayoutMode(p))return false;
+    try{return !p.includeFinishPreview&&JSON.stringify(sheets(p))===JSON.stringify(p.sheets.map(s=>({id:s.id,cutMode:s.cutMode,finish:s.finish,...(s.holoGroup?{holoGroup:s.holoGroup}:{}),slots:s.slots})));}catch{return false;}
   }
   function curated(p){
     const q=copy(p),rs=rows(p),keep=new Set(rs.map(r=>r.cardId).filter(Boolean));
@@ -455,5 +638,5 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
     q.packPlan=null;
     return q;
   }
-  return {copy,pad,numbered,isSlotCopy,activeIds,pile,restoreAssignments,restoreProjectSlots,applySlotMetadata,setEpisodeSource,episodeSource,cardNumber,copies,glyphs,holo,family,label,cardLabel,group,expectedEpisode,movieEpisode,roleMatches,titleMatches,titleKey,nativeRows,rows,findCard,validateRoster,validatePlan,importPlan,autoLink,setLink,rename,metadataFields,metadataMatches,issues,hasArtwork,blockers,sheets,queueMatches,curated};
+  return {copy,pad,numbered,isSlotCopy,activeIds,pile,restoreAssignments,restoreProjectSlots,applySlotMetadata,setEpisodeSource,episodeSource,previewFinishedLabels,acceptFinishedLabels,approvedPrintedType,cardNumber,copies,glyphs,holo,family,label,cardLabel,group,expectedEpisode,movieEpisode,roleMatches,titleMatches,titleKey,nativeRows,rows,findCard,validateRoster,validatePlan,importPlan,autoLink,setLink,rename,metadataFields,metadataMatches,issues,hasArtwork,blockers,holoLayoutMode,printLayout,sheets,queueMatches,curated};
 })();
