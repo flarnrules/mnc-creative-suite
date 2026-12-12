@@ -19,7 +19,7 @@
   const importInput=el('input');importInput.type='file';importInput.accept='.json,application/json';importInput.hidden=true;
   const importButton=btn(globalThis.MNC_LX26_PRODUCTION_PLAN_LOCAL?'Load LX26 104 roster':'Import LX26 plan',()=>globalThis.MNC_LX26_PRODUCTION_PLAN_LOCAL?run(()=>loadPlan(globalThis.MNC_LX26_PRODUCTION_PLAN_LOCAL)):importInput.click());
   const saveButton=btn('Save curated project',()=>run(saveCurated));
-  headActions.append(importButton,saveButton,importInput);if(globalThis.MNC_LX26_PRODUCTION_PLAN_LOCAL)headActions.append(btn('Import plan JSON',()=>importInput.click()));header.append(headActions);
+  headActions.append(btn('Set setup',()=>tab('setDesigner')),importButton,saveButton,importInput);if(globalThis.MNC_LX26_PRODUCTION_PLAN_LOCAL)headActions.append(btn('Import plan JSON',()=>importInput.click()));header.append(headActions);
   const summary=el('div',undefined,'so-summary panel'),stat=el('strong'),progress=el('progress'),note=el('span',undefined,'muted tiny');progress.max=1;
   progress.setAttribute('aria-label','Linked set slots');summary.append(stat,progress,note);
   const toolbar=el('div',undefined,'so-tools'),search=el('input');search.type='search';search.placeholder='Find name, number, type…';search.setAttribute('aria-label','Filter planned cards');

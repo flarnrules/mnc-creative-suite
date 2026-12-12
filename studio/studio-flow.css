@@ -19,3 +19,6 @@
 #starterProjectDialog .starter-note{font-size:.85rem;line-height:1.4}
 #starterGroupDesign{flex:0 0 auto;padding:5px 8px}
 #starterGroupDesign .buttonbar{flex-wrap:wrap}
+
+#damageLab .damage-stage{container-type:size}
+#damageLab #damagePreview{width:min(100%,calc(100cqh * 5 / 7));height:auto;max-height:none}

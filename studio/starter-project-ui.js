@@ -42,10 +42,10 @@
      for(const def of MNC_SET_PLAN.definitions){
        const group={id:def.id,target:def.target,slots:[]};p.setPlan.groups.push(group);
        for(let i=0;i<def.target;i++){
-         const num=++index,id='START-'+String(num).padStart(3,'0'),title=def.name+' '+String(i+1).padStart(2,'0'),slotId=def.id+'-'+String(i+1).padStart(3,'0');
+         const num=++index,id='START-'+k+'-'+String(num).padStart(3,'0'),title=def.name+' '+String(i+1).padStart(2,'0'),slotId=def.id+'-'+String(i+1).padStart(3,'0');
          const c=cardDraft('',def.family,def);
          Object.assign(c,{id,title,collectionCode:k,set:n,edition:'01',collectorNumber:String(num),classification:'Regular',starterSlot:slotId,releaseReady:false,catalogStatus:'Draft',collectionFooterMode:'shared',setGlyph:'✦',sourceAssetId:'',artworkFilename:''});
-         c.collectionSymbolMode='custom';delete c.collectionSymbol;delete c.setGlyphAsset;
+         c.collectionSymbolMode='standard';delete c.collectionSymbol;delete c.setGlyphAsset;
          p.cards.push(c);group.slots.push({id:slotId,name:title,cardId:id});
        }
      }
