@@ -38,7 +38,7 @@ globalThis.MNC_PRODUCTION_ORDER=(()=>{
  home.append(heading);
  const actions=el('div',undefined,'mnc-launch-actions');
  function actionCard(label,description,fn){const b=btn(actions,'',fn,'mnc-launch-tile');b.append(el('strong',label),el('span',description));return b;}
- actionCard('Start new project / set','Create an independent project using the existing project manager.',()=>{const target=$('pmNew');if(target)target.click();else{home.close();tab('data');}});
+ actionCard('Start new project / set','Start a 100-card set from the standard roster, or choose an empty project.',()=>{const target=$('pmStarter')||$('pmNew');if(target)target.click();else{home.close();tab('data');}});
  actionCard('Assemble print batch','Choose cards, sort by type and append eight-card sheets.',()=>{home.close();openPrint();});
  actionCard('Continue current project','Return to the last workspace.',()=>home.close());
  home.append(actions);

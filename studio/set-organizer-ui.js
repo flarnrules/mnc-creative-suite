@@ -239,7 +239,7 @@
       });
       stat.textContent=counts.linked+' / '+rs.length+' linked · '+counts.missing+' missing · '+counts.review+' need review';
       progress.value=counts.linked/Math.max(1,rs.length);
-      note.textContent=cfg?'LX26 · 100 main cards + '+(cfg.count-100)+' Secret Rares · numbered production copies · source pile preserved':'Showing Set Designer slots. Load the LX26 roster for the 100-card denominator, planned rarity and episode metadata.';
+      note.textContent=cfg?'LX26 · 100 main cards + '+(cfg.count-100)+' Secret Rares · numbered production copies · source pile preserved':p.setPlan.name+' · '+p.setPlan.code+' · '+p.setPlan.target+' planned cards. Edit starting designs or open individual slots.';
       rematch.hidden=!cfg;extra.hidden=!cfg||cfg.count>=cfg.max;sync.hidden=!cfg;maps.hidden=!cfg;rulesBox.hidden=!cfg;queue.hidden=!cfg;openQueue.hidden=!cfg;
       saveButton.disabled=!counts.linked;proof.disabled=counts.linked<1;
       if(cfg){

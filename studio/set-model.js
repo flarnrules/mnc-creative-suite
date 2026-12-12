@@ -84,7 +84,7 @@ globalThis.MNC_SET_PLAN = (() => {
       while(slots.length<target)slots.push({id:group.id+'-'+String(slots.length+1).padStart(3,'0'),name:'',cardId:''});
       return {id:group.id,target,slots};
     });
-    project.setPlan={version:1,code:'LX26',name:String(previous.name||'Liquor Exchange 2026').slice(0,96),
+    project.setPlan={version:1,code:String(previous.code||'LX26').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12)||'LX26',name:String(previous.name||'Liquor Exchange 2026').slice(0,96),
       target:count(previous.target,100,1),edition:String(previous.edition||'01').slice(0,14),groups};
   }
 
@@ -127,7 +127,7 @@ globalThis.MNC_SET_PLAN = (() => {
       seen.add(slot.cardId);
       const card=cards.find(item=>item.id===slot.cardId);
       if(!card)issues.push('A linked card is missing from the project.');
-      else if(!eligible(card,collections?.[card.collectionId])||groupFor(card)!==slot.group)issues.push(card.title+' is outside its planned group.');
+      else if(!(plan.code==='LX26'?eligible(card,collections?.[card.collectionId]):MNC_CARD_METADATA.collectionCode(card,collections?.[card.collectionId])===plan.code)||groupFor(card)!==slot.group)issues.push(card.title+' is outside its planned group.');
     }
     if(totals(plan).planned!==plan.target)issues.push('Planned quantities must total '+plan.target+' before assigning all numbers.');
     return [...new Set(issues)];

@@ -259,6 +259,7 @@ function tab(name,options){
 }
 document.querySelectorAll('[data-tab]').forEach(btn=>btn.addEventListener('click',()=>tab(btn.dataset.tab,btn.id==='openSavedCards'?{chooseCard:true}:undefined)));
 function syncSuiteTool(){
+  if(window.MNC_syncGroupedTools){window.MNC_syncGroupedTools(activeTab);return;}
   const items=Array.from($('suiteTabs').querySelectorAll('button[data-tab]'),button=>[button.dataset.tab,button.textContent.trim()]);
   if(!items.some(([id])=>id===activeTab)){
     const heading=$(activeTab)?.querySelector('h2');
@@ -277,6 +278,7 @@ if(compactWorkspace){
   syncCompactWorkspace();
   $('suiteTool').onchange=event=>{
     const next=event.target.value;
+    if(next==='projectHome'){window.MNC_openProjectHome?.();event.target.value=activeTab;return;}
     if(next!==activeTab)tab(next);
     event.target.value=activeTab;
   };

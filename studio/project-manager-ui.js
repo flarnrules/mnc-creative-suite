@@ -108,5 +108,5 @@
    if(!index.projects.length)list.append(node('p','No master snapshots published yet.'));
    for(const m of index.projects){if(typeof m.name!=='string'||typeof m.file!=='string'||!/^[a-zA-Z0-9_-]+\.json$/.test(m.file))continue;const row=node('div');row.className='buttonbar';row.append(node('span',m.name),button('Copy to local',async()=>{const res=await fetch(new URL(m.file,url),{cache:'no-store'});if(!res.ok)throw Error('Master snapshot could not be opened');await create(m.name,restoreProject(await res.json()),'Published master');}));list.append(row);}
  });
- window.MNC_PROJECT_MANAGER={refresh,importFile,createCopy:create};
+ window.MNC_PROJECT_MANAGER={refresh,importFile,createCopy:create,openSlot};
 })();

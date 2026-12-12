@@ -65,7 +65,7 @@
         if(stamp!==sequence||p!==state||activeTab!=='damageLab'||selected()?.id!==id)return;base=cv;baseKey=key;}
       if(stamp!==sequence||p!==state||activeTab!=='damageLab')return;
       const ctx=preview.getContext('2d');ctx.clearRect(0,0,preview.width,preview.height);ctx.drawImage(base,0,0,preview.width,preview.height);
-      const r=form();if(r?.enabled&&r.height&&!D.apply(preview,r))notice.textContent='WebGL unavailable; undamaged preview retained. Your card is safe.';
+      const r=form();if(r?.enabled&&r.height){const ok=D.apply(preview,r);notice.textContent=ok?D.backend()+' · '+r.preset+' · Save to keep changes.':'Damage preview failed; clean card retained.';}else notice.textContent='Damage off · clean preview.';
     }catch(e){notice.textContent='Preview unavailable: '+e.message;}finally{running=false;if(queued)schedule();}
   }
   selection.onchange=()=>{savedCard=selection.value;currentId=savedCard;selectRecipe(selected());clear();schedule();};

@@ -43,7 +43,7 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
   function nativeRows(p){
     return MNC_SET_PLAN.slots(p.setPlan).map(s=>{
       const d=MNC_SET_PLAN.definition(s.group),c=p.cards.find(c=>c.id===s.cardId);
-      return {number:s.number,nativeId:s.id,group:s.group,title:s.name,cardId:s.cardId||'',family:d.family==='Mega'?'Mega Character':d.family,
+      return {number:s.number,nativeId:s.id,group:s.group,title:c?.starterSlot?c.title:s.name,cardId:s.cardId||'',family:d.family==='Mega'?'Mega Character':d.family,
         subtype:d.category||d.subtype||'',subsubtype:d.type||'',rarity:c?.rarity||'Unassigned',classification:'Regular'};
     });
   }
@@ -260,17 +260,17 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
     if(record&&explicit.episode&&record.episode!==str(explicit.episode))record=undefined;
     return {result,record,sourceName:lib?.source||'LX26 slot'};
   }
-  function metadataFields(c,r,edition='01'){
+  function metadataFields(c,r,edition='01',code='LX26'){
     const target=100;
     return {collectorNumber:r.classification==='Secret'?String(r.number)+'/'+target:String(r.number),classification:r.classification||'Regular',
-      collectionCode:'LX26',edition,rarity:r.rarity==='Unassigned'?c.rarity:r.rarity,
+      collectionCode:code,edition,rarity:r.rarity==='Unassigned'?c.rarity:r.rarity,
       rarityGlyph:c.rarity===r.rarity&&c.rarityGlyph?c.rarityGlyph:glyphs[r.rarity]||c.rarityGlyph||'·',
       ...(c.setGlyph||c.setGlyphAsset?{}:{setGlyph:'🍸'})};
   }
   function applySlotMetadata(p,c,r){
     const target=p.setOrganizerProduction?.baseTarget||p.setPlan?.target||100;
     const baseTarget=p.setOrganizerProduction||p.setPlan?.code==='LX26'?100:target;
-    const fields=metadataFields(c,r,p.setPlan?.edition||'01');
+    const fields=metadataFields(c,r,p.setPlan?.edition||'01',p.setOrganizerProduction?'LX26':p.setPlan?.code||'LX26');
     if(!p.setOrganizerProduction){fields.collectorNumber=String(r.number);}
     Object.assign(c,fields);
     c.slotCopy={...c.slotCopy,number:r.number,baseTarget};
@@ -343,13 +343,14 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
     let changed=0;
     for(const r of rows(p)){
       const source=byId(p,r.cardId);if(!source)continue;
+      if(source.starterSlot&&!p.setOrganizerProduction){source.collectionCode=p.setPlan.code;source.collectorNumber=String(r.number);continue;}
       if(!isSlotCopy(source)||source.slotCopy.number!==r.number){
         try{setLink(p,r,source.id,{migrating:true});changed++;}catch(error){console.warn('Slot '+r.number+' needs review:',error.message);}
       }else{
         // Existing release copies may already contain user refinements;
         // reassert numbered metadata only, not visual/content changes.
         if(refreshMetadata)applySlotMetadata(p,source,r);
-        else Object.assign(source,metadataFields(source,r,p.setPlan.edition||'01'));
+        else Object.assign(source,metadataFields(source,r,p.setPlan.edition||'01',p.setOrganizerProduction?'LX26':p.setPlan.code||'LX26'));
         source.slotCopy.baseTarget=p.setOrganizerProduction||p.setPlan.code==='LX26'?100:p.setPlan.target;
       }
     }
@@ -382,7 +383,7 @@ globalThis.MNC_SET_ORGANIZER=(()=>{
   function rename(p,r,title){
     title=str(title).slice(0,300);
     if(p.setOrganizerProduction){p.setOrganizerProduction.roster[r.number-1].title=title;p.setOrganizerProduction.queue=null;}
-    else p.setPlan.groups.flatMap(g=>g.slots).find(x=>x.id===r.nativeId).name=title;
+    else {p.setPlan.groups.flatMap(g=>g.slots).find(x=>x.id===r.nativeId).name=title;const c=byId(p,r.cardId);if(c?.starterSlot)c.title=title;}
   }
   // The planned role is used only for pack collation. A finished card may
   // intentionally use a different/legacy design or freeform rules block.

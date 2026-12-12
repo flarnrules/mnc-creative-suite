@@ -88,7 +88,7 @@
       engine={canvas,gl,program,u,texture};return engine;
     }catch(e){unavailable=true;console.warn('Damage Lab disabled:',e);return null;}
   }
-  function apply(target,recipe){
+  function applyGPU(target,recipe){
     const r=normalize(recipe);if(!r?.enabled||!r.height||!target?.width||!target?.height)return false;
     const e=init();if(!e)return false;const {canvas,gl,u}=e;
     try{
@@ -104,6 +104,66 @@
       const ctx=target.getContext('2d');ctx.save();try{ctx.setTransform(1,0,0,1,0,0);ctx.globalCompositeOperation='copy';ctx.drawImage(canvas,0,0);}finally{ctx.restore();}return true;
     }catch(e){console.warn('Damage render skipped:',e);return false;}
   }
+
+  // One bounded height field, reused when only lighting changes.
+  let cached=null,lastBackend='none';
+  function heightField(w,h,r){
+    const key=[w,h,r.preset,r.height,r.width].join('|');
+    if(cached?.key===key)return cached;
+    const f=new Float32Array(w*h);let left=w,top=h,right=-1,bottom=-1;
+    const p=presets.find(x=>x.id===r.preset);
+    for(const [a,b,c,d,pr,amp] of p.paths){
+      const point=t=>{const u=1-t;return [(u*u*u*a[0]+3*u*u*t*b[0]+3*u*t*t*c[0]+t*t*t*d[0])*w,(u*u*u*a[1]+3*u*u*t*b[1]+3*u*t*t*c[1]+t*t*t*d[1])*h];};
+      const steps=40,pad=Math.ceil(pr*r.width*w)+2;
+      let start=point(0);
+      for(let j=1;j<=steps;j++){
+        const end=point(j/steps),dx=end[0]-start[0],dy=end[1]-start[1],den=Math.max(1e-8,dx*dx+dy*dy);
+        const x0=Math.max(0,Math.floor(Math.min(start[0],end[0])-pad)),x1=Math.min(w-1,Math.ceil(Math.max(start[0],end[0])+pad));
+        const y0=Math.max(0,Math.floor(Math.min(start[1],end[1])-pad)),y1=Math.min(h-1,Math.ceil(Math.max(start[1],end[1])+pad));
+        for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+          const u=Math.max(0,Math.min(1,((x+.5-start[0])*dx+(y+.5-start[1])*dy)/den)),t=(j-1+u)/steps;
+          const shape=.28+.72*Math.pow(Math.max(0,Math.sin(Math.PI*t)),.65),radius=Math.max(.01,pr*r.width*shape*w);
+          const xx=x+.5-start[0]-u*dx,yy=y+.5-start[1]-u*dy,q=(xx*xx+yy*yy)/(radius*radius);
+          if(q>=1)continue;
+          const taper=Math.max(0,Math.min(1,t/.045,(1-t)/.045)),z=(1-q)**2*taper*amp*(.55+.45*shape)*r.height*.018*w;
+          const i=y*w+x;if(z>f[i])f[i]=z;
+          if(z>0){left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);}
+        }
+        start=end;
+      }
+    }
+    cached={key,f,left,top,right,bottom};return cached;
+  }
+  function software(target,r){
+    const w=target.width,h=target.height;if(w*h>2400000)return false;
+    const ctx=target.getContext('2d');if(!ctx)return false;
+    const {f,left,top,right,bottom}=heightField(w,h,r);if(right<left)return false;
+    const im=ctx.getImageData(0,0,w,h),src=im.data.slice(),out=im.data;
+    const a=r.light*Math.PI/180,lx=Math.cos(a),ly=Math.sin(a);
+    for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
+      const i=y*w+x,j=i*4,z=f[i];if(z<=0||!src[j+3])continue;
+      const gx=(f[y*w+Math.min(w-1,x+1)]-f[y*w+Math.max(0,x-1)])*.5,gy=(f[Math.min(h-1,y+1)*w+x]-f[Math.max(0,y-1)*w+x])*.5;
+      const n=1/Math.hypot(gx,gy,1),nx=-gx*n,ny=-gy*n,side=nx*lx+ny*ly,slope=Math.hypot(nx,ny);
+      const mask=Math.min(1,z/(.00065*w));
+      // Broad contact shadow plus narrow directional reflection lobes on the raised membrane.
+      const shadow=1-Math.min(.70,Math.max(0,-side)*1.7)*r.shadow*mask;
+      const spec=Math.exp(-Math.pow((side-.40)/.16,2)),rim=Math.exp(-Math.pow((slope-.58)/.15,2));
+      const opposite=Math.exp(-Math.pow((side+.52)/.09,2));
+      const ref=Math.min(.94,(spec*.76+rim*.14+opposite*.14)*Math.min(1,slope*4)*r.reflection*mask);
+      const sx=Math.max(0,Math.min(w-1,Math.round(x+Math.max(-.012,Math.min(.012,gx*.003))*w))),sy=Math.max(0,Math.min(h-1,Math.round(y+Math.max(-.012,Math.min(.012,gy*.003))*w)));
+      const k=(sy*w+sx)*4,blend=mask*src[k+3]/255*.9;
+      for(let ch=0;ch<3;ch++){let v=(src[j+ch]*(1-blend)+src[k+ch]*blend)*shadow;v=v*(1-mask*.045)+4*mask;out[j+ch]=v*(1-ref)+(ch===0?252:ch===1?250:242)*ref;}
+    }
+    ctx.putImageData(im,0,0);return true;
+  }
+  function apply(target,recipe){
+    const r=normalize(recipe);lastBackend='none';
+    if(!r?.enabled||!r.height||!target?.width||!target?.height)return false;
+    // Use the same deterministic software renderer on mobile and desktop.
+    // WebGL remains available as a fallback for larger surfaces.
+    try{if(software(target,r)){lastBackend='Software shader';return true;}}catch(e){console.warn('Damage software render skipped:',e);}
+    if(applyGPU(target,r)){lastBackend='WebGL';return true;}return false;
+  }
   // Return copies so the historical geometry cannot be edited accidentally.
-  globalThis.MNC_DAMAGE=Object.freeze({presets:()=>JSON.parse(JSON.stringify(presets)),match:c=>match(c)?.id||'',normalize,suggested,effective,apply,available:()=>!!init()});
+  globalThis.MNC_DAMAGE=Object.freeze({presets:()=>JSON.parse(JSON.stringify(presets)),match:c=>match(c)?.id||'',normalize,suggested,effective,apply,backend:()=>lastBackend,available:()=>true});
 })();
