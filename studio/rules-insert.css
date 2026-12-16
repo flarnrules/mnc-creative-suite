@@ -17,3 +17,25 @@
 @media(max-width:760px){.mnc-rules-dialog{padding:12px;width:96vw;max-height:94dvh}.mnc-rules-layout{grid-template-columns:minmax(0,1fr)}.mnc-rules-previews{position:static}.mnc-rules-actions{justify-content:flex-start}.mnc-rules-editor .pair{grid-template-columns:minmax(0,1fr)}}
 
 .mnc-rules-preview-note{grid-column:1/-1;margin:2px 0}.mnc-rules-settings{display:grid;gap:8px}.mnc-rules-settings input[type=range]{width:100%}.mnc-rules-section .buttonbar{gap:5px;flex-wrap:wrap}.mnc-rules-section .buttonbar button{font-size:11px;padding:5px 9px}.mnc-rules-editor details{padding:8px 0}.mnc-rules-editor summary{cursor:pointer;color:var(--muted,#b5c3b1)}
+
+.mnc-rules-columns-edit{display:grid;gap:8px}.mnc-rules-columns-edit details{padding:7px;border:1px solid var(--line,#48564b);border-radius:6px}.mnc-rules-columns-edit summary{cursor:pointer;font-weight:700;margin-bottom:5px}.mnc-rules-columns-edit details textarea{min-height:106px}
+
+/* Saved numbered rules proofs; the gallery does not edit cards. */
+.mnc-rules-gallery{box-sizing:border-box;width:min(97vw,1480px);max-width:1480px;max-height:94dvh;padding:14px;overflow:auto}
+.mnc-rules-gallery-top{position:sticky;top:0;z-index:2;background:var(--panel,#1b231f);padding:4px 0 9px;border-bottom:1px solid var(--line,#48564b);margin-bottom:10px}
+.mnc-rules-gallery-top .sectionhead{align-items:flex-start;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.mnc-rules-gallery-top p{margin:5px 0}
+.mnc-rules-gallery-toolbar{align-items:flex-end;flex-wrap:wrap;gap:6px}
+.mnc-rules-gallery-toolbar .label{margin:0;min-width:110px}
+.mnc-rules-gallery-toolbar button[aria-pressed=true]{border-color:#d4b878;background:#433b2d}
+.mnc-rules-gallery-grid{--mnc-rules-tile:112px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--mnc-rules-tile)),1fr));gap:8px}
+.mnc-rules-gallery-tile{min-width:0;display:flex;flex-direction:column;gap:4px;padding:5px;border:1px solid var(--line,#48564b);border-radius:7px;text-align:left;background:var(--panel,#222c27);height:auto;overflow:hidden}
+.mnc-rules-gallery-tile:focus-visible{outline:2px solid #efcd80;outline-offset:2px}
+.mnc-rules-gallery-thumb{width:100%;aspect-ratio:5/7;background:#192530;display:grid;place-items:center;text-align:center;overflow:hidden;border-radius:4px;color:#f0ce80;font-size:11px}
+.mnc-rules-gallery-thumb canvas{display:block;width:100%;height:auto}
+.mnc-rules-gallery-caption{display:grid;gap:1px;font-size:11px;line-height:1.25;white-space:normal}
+.mnc-rules-gallery-caption strong{font-size:11px;font-variant-numeric:tabular-nums}
+.mnc-rules-gallery-state{font-size:10px;color:#a7d8aa}
+.mnc-rules-gallery-warning{color:#f1bd73}
+.mnc-rules-gallery-empty{grid-column:1/-1;padding:18px}
+@media(max-width:600px){.mnc-rules-gallery{padding:9px;width:97vw}.mnc-rules-gallery-top{position:static}.mnc-rules-gallery-grid{gap:6px}}

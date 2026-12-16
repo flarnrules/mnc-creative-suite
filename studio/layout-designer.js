@@ -958,6 +958,12 @@
     for(const id of front.footerLayers(typeDraft.footerMode))delete card.layoutDesign?.layers?.[id];
   }
 
+  function splitBadgeControl(host,card,t,patch){
+    const code=MNC_CARD_METADATA.collectionCode(card,collectionFor(card))||state.setPlan?.code||'';
+    const parts=front.badgeCodeParts(code);
+    if(parts)input(host,'Split '+parts.join(' / '),t.badgeSplitCode,patch,{type:'checkbox',refresh:true});
+    else host.append(node('p','The set abbreviation has no trailing number to split.','ld-muted'));
+  }
   function footerTreatmentFields(card,scope='all'){
     const t=front.footerTreatment(front.values(card).footerTreatment);
     const patch=(c,key,value)=>{front.editable(c).footerTreatment={...front.footerTreatment(front.values(c).footerTreatment),[key]:value};};
@@ -970,7 +976,7 @@
       num('Badge size (px)','badgeSize',64,180);num('Padding','badgePadding',0,24);num('Corner radius','badgeRadius',0,40);
       col('Badge background','badgeFill','#141a22');input(badge,'Badge background opacity',t.badgeOpacity,(c,v)=>patch(c,'badgeOpacity',v),{type:'range',min:0,max:1,step:.01,live:true});
       col('Badge outline','badgeStroke','#f1ecde');action(badge,'Automatic outline color',()=>change(c=>patch(c,'badgeStroke',''),{sync:true}));num('Outline width','badgeStrokeWidth',0,12,.5);
-      input(badge,'Internal dividers',t.badgeDividers,(c,v)=>patch(c,'badgeDividers',v),{type:'checkbox',refresh:true});input(badge,'Split set abbreviation',t.badgeSplitCode,(c,v)=>patch(c,'badgeSplitCode',v),{type:'checkbox',refresh:true});
+      input(badge,'Internal dividers',t.badgeDividers,(c,v)=>patch(c,'badgeDividers',v),{type:'checkbox',refresh:true});splitBadgeControl(badge,card,t,(c,v)=>patch(c,'badgeSplitCode',v));
       action(badge,'Reset all badge element placements…',()=>{if(!confirm('Reset positions and dimensions of all badge elements and the number?'))return;change(c=>{for(const id of ['setBadge','badgeRarity','badgeIcon','badgeCode','badgeNumber']){const e=model.get(c,id);if(e){for(const k of ['x','y','w','h'])delete e[k];model.cleanLayer(c,id);}}},{sync:true});});
       if(scope==='all'){num('Rarity size','badgeRaritySize',0,100);num('Set icon size','badgeIconSize',0,100);num('Abbreviation size','badgeCodeSize',0,144);num('Card number size','badgeNumberSize',0,144);}
     }}
@@ -1113,7 +1119,7 @@
     input(host,'Text color',style.color||'#eee8d5',(c,v)=>setStyle(c,key,'color',v),{type:'color',live:true});
     action(host,'Automatic text color',()=>change(c=>setStyle(c,key,'color',''),{sync:true}));
     input(host,'Text alignment',t[alignKey],(c,v)=>patchFooter(c,alignKey,v),{choices:[['left','Left'],['center','Center'],['right','Right']],refresh:true});
-    if(!number)input(host,'Split LX / 26',t.badgeSplitCode,(c,v)=>patchFooter(c,'badgeSplitCode',v),{type:'checkbox',refresh:true});
+    if(!number)splitBadgeControl(host,card,t,(c,v)=>patchFooter(c,'badgeSplitCode',v));
     action(host,'Reset typography',()=>change(c=>{delete c.frontLayout?.text?.[key];patchFooter(c,sizeKey,number?28:24);patchFooter(c,alignKey,'center');},{sync:true}));
   }
   function numberAlignment(layer){

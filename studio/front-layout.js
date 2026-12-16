@@ -811,6 +811,11 @@ globalThis.MNC_FRONT = (() => {
     },{adjustBox:true,empty:!kind||!t.rarityVisible||!t.raritySize,foilText:true});
   }
   const badgeActive=layout=>layout.footerTreatment?.badgeMode==='badge';
+  function badgeCodeParts(value){
+    const code=String(value||'').trim().toUpperCase();
+    const match=code.match(/^([A-Z0-9-]*[A-Z-])([0-9]+)$/);
+    return match&&/[A-Z]/.test(match[1])?[match[1],match[2]]:null;
+  }
   function badgeBase(layout,card){
     const size=footerTreatment(layout.footerTreatment).badgeSize;
     const mid=card&&autoFooter(card,layout)?footerBand(card,layout).mid:1008-size/2;
@@ -828,6 +833,7 @@ globalThis.MNC_FRONT = (() => {
   }
   function addSetBadge(scene,ctx,c,layout,parts,{ink,glyphColor}){
     const t=footerTreatment(layout.footerTreatment),boxes=badgeBoxes(c,layout),base=badgeBase(layout,c);
+    const code=layout.printCollectionCode===false?'':parts.code||'',split= t.badgeSplitCode?badgeCodeParts(code):null;
     const auto=usesSharedFooter(c)?footerSettingsFor(state,footerMode(c)).autoContrast:layout.independentFooter?.autoContrast!==false;
     const color=(rect,fallback,override)=>override||(auto?footerInk(ctx,rect,fallback).ink:fallback);
     scene.add('setBadge',base,(paint,rect)=>{
@@ -839,7 +845,7 @@ globalThis.MNC_FRONT = (() => {
         paint.save();paint.strokeStyle=stroke;paint.lineWidth=Math.max(.8,t.badgeStrokeWidth*.75);
         const mx=rect.x+rect.w/2,my=rect.y+rect.h/2;
         paint.beginPath();paint.moveTo(rect.x,my);paint.lineTo(rect.x+rect.w,my);
-        paint.moveTo(mx,rect.y);paint.lineTo(mx,t.badgeSplitCode?rect.y+rect.h:my);paint.stroke();paint.restore();
+        paint.moveTo(mx,rect.y);paint.lineTo(mx,split?rect.y+rect.h:my);paint.stroke();paint.restore();
       }
     },{hit:'edge',adjustBox:true});
     const kind=rarityKind(c.rarity);
@@ -848,7 +854,6 @@ globalThis.MNC_FRONT = (() => {
     scene.add('badgeIcon',boxes.badgeIcon,async(paint,rect)=>{
       await MNC_SYMBOLS.drawBadge(paint,mark.symbol,rect.x+rect.w/2,rect.y+rect.h/2,Math.min(rect.w,rect.h),color(rect,glyphColor,mark.symbol.color),mark.id);
     },{adjustBox:true,empty:!t.badgeIconSize||mark.symbol.source==='hidden'});
-    const code=layout.printCollectionCode===false?'':parts.code||'';
     const number=layout.numberFormat==='number'&&!c.slotCopy?.number?parts.number.split('/')[0]:parts.number;
     for(const [id,key,value,size] of [['badgeCode','edition',code,t.badgeCodeSize],['badgeNumber','number',number,t.badgeNumberSize]]){
       const spec=style(c,key,{size,weight:700,family:id==='badgeCode'?'system-ui':'Georgia, serif',color:ink,align:'center'});
@@ -857,13 +862,13 @@ globalThis.MNC_FRONT = (() => {
         const fontSize=Math.min(size,rect.h*.86);
         paint.font=`${spec.italic?'italic ':''}${spec.weight} ${fontSize}px ${spec.family}`;paint.fillStyle=color(rect,ink,layout.text?.[key]?.color);
         const prevSpacing=paint.letterSpacing;
-        if(id==='badgeCode'&&!t.badgeSplitCode&&'letterSpacing' in paint){
+        if(id==='badgeCode'&&!split&&'letterSpacing' in paint){
           const natural=paint.measureText(value).width;
           paint.letterSpacing=Math.max(0,Math.min(fontSize*.075,(rect.w-natural)/Math.max(1,value.length)))+'px';
         }
         paint.textAlign=alignment;paint.textBaseline='middle';
-        if(id==='badgeCode'&&t.badgeSplitCode&&/^[A-Za-z]+\d+$/.test(value)){
-          const [,left,right]=value.match(/^([A-Za-z]+)(\d+)$/);
+        if(id==='badgeCode'&&split){
+          const [left,right]=split;
           paint.textAlign='center';paint.fillText(left,rect.x+rect.w/4,rect.y+rect.h/2,rect.w/2-2);
           paint.fillText(right,rect.x+rect.w*3/4,rect.y+rect.h/2,rect.w/2-2);
         }else paint.fillText(value,rect.x+(alignment==='left'?0:alignment==='right'?rect.w:rect.w/2),rect.y+rect.h/2,rect.w);
@@ -1037,7 +1042,7 @@ globalThis.MNC_FRONT = (() => {
 
   return {groups,textFields,settings,editable,effective,offset,box,style,textOffset,draw,paintNameplate,drawCredit,creditLabel,
     addHeader,centerHeader,centeredHeaderGeometry,attributionBox,addCollection,footerReserve,numberBox,collectionIconBox,typeIconBox,drawTypeIcon,
-    footerMode,usesSharedFooter,isSharedFooterLayer,hasAlignedFooter,sharedFooterSettings,footerSettingsFor,startingFooterMode,
+    badgeCodeParts,footerMode,usesSharedFooter,isSharedFooterLayer,hasAlignedFooter,sharedFooterSettings,footerSettingsFor,startingFooterMode,
     setFooterMode,unlockFooter,scaleFooterText,footerLayers,creditLayoutSettings,autoFooter,autoFooterGeometry,footerBand,compactCreditBox,characterDivider,addFooterDivider,footerTreatment,addFooterBacking,rarityKind,drawRarity,drawCardRarity,addStandaloneRarity,badgeActive,badgeBase,badgeBoxes,
     episodeBadgeBox,drawEpisodeBadge,wrap,values,hex,mix,tone,surfaceText,emojiFont};
 })();

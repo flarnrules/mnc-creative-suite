@@ -50,13 +50,13 @@ globalThis.MNC_SET_PLAN = (() => {
     return profileFor(card);
   }
 
-  function eligible(card,collection) {
-    return !!card&&!card.catalogUnlisted&&card.classification!=='Secret'&&MNC_CARD_METADATA.isPromo(card,collection);
+  function eligible(card,collection,code='LX26') {
+    return !!card&&!card.catalogUnlisted&&card.classification!=='Secret'&&MNC_CARD_METADATA.collectionCode(card,collection)===code;
   }
 
-  function matching(cards,name,group,collections) {
+  function matching(cards,name,group,collections,code='LX26') {
     const expected=key(name),accepted=new Set([expected,...(aliases[expected]||[])]);
-    const found=cards.filter(card=>!card.slotCopy&&eligible(card,collections?.[card.collectionId])&&groupFor(card)===group&&accepted.has(key(card.title)));
+    const found=cards.filter(card=>!card.slotCopy&&eligible(card,collections?.[card.collectionId],code)&&groupFor(card)===group&&accepted.has(key(card.title)));
     return found.length===1?found[0]:null;
   }
 
@@ -127,7 +127,7 @@ globalThis.MNC_SET_PLAN = (() => {
       seen.add(slot.cardId);
       const card=cards.find(item=>item.id===slot.cardId);
       if(!card)issues.push('A linked card is missing from the project.');
-      else if(!(plan.code==='LX26'?eligible(card,collections?.[card.collectionId]):MNC_CARD_METADATA.collectionCode(card,collections?.[card.collectionId])===plan.code)||groupFor(card)!==slot.group)issues.push(card.title+' is outside its planned group.');
+      else if(!eligible(card,collections?.[card.collectionId],plan.code)||groupFor(card)!==slot.group)issues.push(card.title+' is outside its planned group.');
     }
     if(totals(plan).planned!==plan.target)issues.push('Planned quantities must total '+plan.target+' before assigning all numbers.');
     return [...new Set(issues)];

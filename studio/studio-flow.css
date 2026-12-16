@@ -22,3 +22,6 @@
 
 #damageLab .damage-stage{container-type:size}
 #damageLab #damagePreview{width:min(100%,calc(100cqh * 5 / 7));height:auto;max-height:none}
+.set-edition-tools{display:flex;flex-direction:column;gap:6px;padding:8px 12px;flex:0 0 auto}
+.set-edition-tools .buttonbar{flex-wrap:wrap}
+.set-edition-tools p:empty{display:none}

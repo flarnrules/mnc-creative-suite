@@ -5,7 +5,7 @@ globalThis.MNC_RELEASE_DESIGN=(()=>{
   const copy=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
   const parts=[
     ['full','Full layout & styling'],['header','Header / type icon placement'],['title','Title / nameplate'],['footer','Footer / number / rarity styling'],
-    ['art','Artwork window shape & placement'],['colors','Colors / background / border'],['movie','Movie scorecard spacing & style']
+    ['art','Artwork window shape & placement'],['colors','Colors / background'],['border','Outer border only'],['typography','Typography only (all text styles)'],['glyphStyle','Type glyph styling (retain identity)'],['typeGlyph','Type glyph identity (same type)'],['setMark','Set mark / glyph'],['movie','Movie scorecard spacing & style']
   ];
   const groupFor=c=>MNC_SET_PLAN.profileFor(c);
   const chain=c=>['all',...(c.family==='Character'?['character',...(String(c.characterCategory).toLowerCase()==='creature'?['creature']:[])]:[]),...(c.family==='Item'?['item']:[]),groupFor(c)].filter((v,i,a)=>v&&a.indexOf(v)===i);
@@ -18,7 +18,7 @@ globalThis.MNC_RELEASE_DESIGN=(()=>{
     title:['plate','title'],
     footer:['artist','footer','number','setIcon','footerRarity','footerBacking','setBadge','badgeRarity','badgeIcon','badgeCode','badgeNumber','footerLine','footerPanel','episodeBadge'],
     art:['art','artOutline'],
-    colors:['background','border'],
+    colors:['background'],border:['border'],
     movie:MNC_MOVIE_DATA.definitions.map(d=>d.id)
   };
   const typography={
@@ -38,26 +38,30 @@ globalThis.MNC_RELEASE_DESIGN=(()=>{
     title:['nameplate','nameplatePreset','nameplateShapeId','titlePosition','fontId','useHandGlyphs'],
     footer:['creditPosition','microPosition'],
     art:['artWindow','artworkProfile','artShape','artBorder','artRadius','artShapeId','artHeight','artInset'],
-    colors:['accent','useTypeColor','surface','mainColor','backgroundLightness','frameColor','borderColor','frameStyle','frameWidth','frameRadius','cutRadius','filmTheme'],
+    colors:['accent','useTypeColor','surface','mainColor','backgroundLightness','filmTheme'],
+    border:['frameColor','borderColor','frameStyle','frameWidth','frameRadius','cutRadius'],
     movie:[]
   };
-  function sourceSnapshot(c){
+  function sourceSnapshot(c,p=state){
     const source=copy(c);
     // A shared footer must become a visual snapshot, not a link that will
     // later restyle unrelated sources. Keep symbols and content out of it.
     if(MNC_FRONT.usesSharedFooter(source))MNC_FRONT.setFooterMode(source,'custom',{copyShared:true});
-    return {family:c.family,top:Object.fromEntries([...new Set(['template',...Object.values(topKeys).flat()])].map(k=>[k,copy(source[k])??null])),
+    return {schema:2,family:c.family,profile:groupFor(c),typeGlyph:copy(MNC_SYMBOLS.cardSymbol(p,c,'type').symbol),setMark:copy(MNC_SYMBOLS.cardSymbol(p,c,'collection').symbol),top:Object.fromEntries([...new Set(['template',...Object.values(topKeys).flat()])].map(k=>[k,copy(source[k])??null])),
       front:MNC_FRONT.settings(MNC_FRONT.values(source)),layout:MNC_FOIL_IMPRINTS.withoutImprints(source.layoutDesign)||null};
   }
   function compatible(s,c,part){
     if(part.startsWith('layer:'))return part.startsWith('layer:movie')?s.family==='Movie'&&c.family==='Movie':true;
-    return part==='movie'?c.family==='Movie'&&s.family==='Movie':part==='full'?c.family===s.family:true;
+    return part==='typeGlyph'?!!s.profile&&groupFor(c)===s.profile:part==='movie'?c.family==='Movie'&&s.family==='Movie':part==='full'?c.family===s.family:true;
+  }
+  function inScope(p,c,scope,assigned=MNC_SET_ORGANIZER.activeIds(p)){
+    if(c.catalogUnlisted||globalThis.MNC_RULES_CARD?.is(c))return false;
+    return scope==='assigned'?assigned.has(c.id):scope==='pile'?!assigned.has(c.id)&&!MNC_SET_ORGANIZER.isSlotCopy(c):
+      scope==='all'?assigned.has(c.id)||!MNC_SET_ORGANIZER.isSlotCopy(c):false;
   }
   function eligible(p,scope,g,s,part){
     const assigned=MNC_SET_ORGANIZER.activeIds(p);
-    return p.cards.filter(c=>!c.catalogUnlisted&&matches(c,g)&&compatible(s,c,part)&&
-      (scope==='assigned'?assigned.has(c.id)&&MNC_SET_ORGANIZER.isSlotCopy(c):scope==='pile'?!MNC_SET_ORGANIZER.isSlotCopy(c):
-       scope==='all'?!MNC_SET_ORGANIZER.isSlotCopy(c)||assigned.has(c.id):false));
+    return p.cards.filter(c=>inScope(p,c,scope,assigned)&&matches(c,g)&&compatible(s,c,part)&&!(part==='border'&&MNC_ASSEMBLY.groupFor(p,c)));
   }
   const put=(o,k,v)=>{if(v===undefined||v===null)delete o[k];else o[k]=copy(v);};
   function layerCopies(c,s,ids){
@@ -72,12 +76,30 @@ globalThis.MNC_RELEASE_DESIGN=(()=>{
       if(group&&['borderColor','frameStyle','frameWidth','frameRadius','cutRadius'].includes(k))continue;
       put(c,k,s.top[k]);
     }};
+    if(part==='glyphStyle'||part==='typeGlyph'||part==='setMark'){
+      const place=part==='setMark'?'collection':'type',key=place==='collection'?'collectionSymbol':'typeSymbol';
+      const source=part==='setMark'?s.setMark:s.typeGlyph;
+      if(!source)return false;
+      const current=MNC_SYMBOLS.cardSymbol(p,c,place).symbol;
+      const styleKeys=['font','presentation','imageMode','removeWhite','color','backdrop','offsetX','offsetY'];
+      const symbol=part==='glyphStyle'?{...current,...Object.fromEntries(styleKeys.map(k=>[k,source[k]]))}:source;
+      c[key]=MNC_SYMBOLS.normalize(symbol,place==='collection'?'collection':groupFor(c));
+      c[key+'Mode']=symbol.source==='hidden'?'hidden':'custom';
+      return true;
+    }
+    if(part==='typography'){
+      const f=MNC_FRONT.editable(c),styles=s.front?.text||{};
+      // Only normalized style fields; never replace title, rule or quote strings.
+      for(const [key,value] of Object.entries(styles))put(f.text,key,value);
+      return true;
+    }
+    if(part==='border'&&group)return false;
     if(part.startsWith('layer:')){
       const id=part.slice(6);
       if(!/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(id)||id.startsWith('foilImprint'))return false;
       if(geometry.footer.includes(id)&&MNC_FRONT.usesSharedFooter(c))MNC_FRONT.setFooterMode(c,'custom',{copyShared:true});
       if(id==='background')put(MNC_LAYOUT.editable(c),'background',s.layout?.background);
-      if(id==='border'&&!group)applyTop(topKeys.colors.filter(k=>['borderColor','frameColor','frameStyle','frameWidth','frameRadius','cutRadius'].includes(k)));
+      if(id==='border'&&!group)applyTop(topKeys.border);
       if(id==='art')applyTop(topKeys.art);
       const f=MNC_FRONT.editable(c);put(f.text,id,s.front?.text?.[id]);put(f.offsets,id,s.front?.offsets?.[id]);
       if(id!=='border'||!group)layerCopies(c,s,[id]);
@@ -99,6 +121,7 @@ globalThis.MNC_RELEASE_DESIGN=(()=>{
       for(const k of geometry[part]||[])put(f.offsets,k,from.offsets?.[k]);
       layerCopies(c,s,(geometry[part]||[]).filter(id=>id!=='border'||!group));
       if(part==='colors'){
+        if(s.schema!==2){applyTop(topKeys.border);if(!group)layerCopies(c,s,['border']);}
         const d=MNC_LAYOUT.editable(c);put(d,'background',s.layout?.background);
       }
       if(part==='art'){
@@ -124,5 +147,5 @@ globalThis.MNC_RELEASE_DESIGN=(()=>{
     }
     return c;
   }
-  return {parts,groups,groupLabel,groupFor,chain,matches,compatible,eligible,sourceSnapshot,applyPart,saveDefault,applyDefaults};
+  return {parts,groups,groupLabel,groupFor,chain,matches,compatible,inScope,eligible,sourceSnapshot,applyPart,saveDefault,applyDefaults};
 })();

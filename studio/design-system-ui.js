@@ -5,7 +5,7 @@
   const itemGroups=planModel.definitions.filter(group=>group.family==='Item');
   const current=()=>cardById(currentId);
   const plan=()=>state.setPlan;
-  const canLink=card=>planModel.eligible(card,state.catalogCollections?.[card.collectionId]);
+  const canLink=card=>planModel.eligible(card,state.catalogCollections?.[card.collectionId],plan().code);
   const selectedGroup=()=>plan().groups.find(group=>group.id===$('setGroup').value)||plan().groups[0];
   const selectedProfile=()=>state.visualLanguage.profiles[$('symbolProfile').value];
   let previewRevision=0,chartRevision=0,cardRevision=0;
@@ -86,20 +86,21 @@
     if(card)return card;
     if(!slot.name.trim())throw Error('Enter a card name first.');
     const info=planModel.definition(group.id);
-    const reused=planModel.matching(state.cards,slot.name,group.id,state.catalogCollections);
+    const reused=planModel.matching(state.cards,slot.name,group.id,state.catalogCollections,plan().code);
     if(reused){const row=!state.setOrganizerProduction&&MNC_SET_ORGANIZER.rows(state).find(r=>r.nativeId===slot.id);if(row)return MNC_SET_ORGANIZER.setLink(state,row,reused.id);slot.cardId=reused.id;return reused;}
     const gameFields=game.roles[info.family]?game.newFields(info.family):{};
-    card={...gameFields,id:uniqueId('MNC-LX',state.cards),title:slot.name.trim(),family:info.family,
-      template:['Movie','Season'].includes(info.family)?'Standard':gameFields.template||'Game Frame',set:game.release,collectionCode:'LX26',
+    card={...gameFields,id:uniqueId('MNC-'+plan().code+'-',state.cards),title:slot.name.trim(),family:info.family,
+      template:['Movie','Season'].includes(info.family)?'Standard':gameFields.template||'Game Frame',set:plan().name,collectionCode:plan().code,
       collectorNumber:'',classification:'Regular',edition:plan().edition,artworkProfile:gameFields.artworkProfile||'standard',
       artist:'',sourceAssetId:'',rarity:'Unassigned',catalogStatus:'Draft',releaseReady:false,
-      typeSymbolMode:'standard',collectionSymbolMode:'standard',setGlyph:'🍸',
+      typeSymbolMode:'standard',collectionSymbolMode:'standard',setGlyph:plan().code==='LX26'?'🍸':'✦',
       characterCategory:info.category||'',characterType:info.type||'',
       roleSubtype:info.subtype||'',parentFamily:game.parentFamily(info.family)};
     const art=catalog.namedArtwork(card,state.assets);
     if(art)card.sourceAssetId=art.id;
     state.cards.push(card);slot.cardId=card.id;
     applyStartingDesign(card,group.id);
+    if(plan().code!=='LX26'){card.collectionFooterMode='shared';MNC_RELEASE_DESIGN.applyDefaults(state,card);}
     if(card.family==='Season')MNC_SEASON_CARD.init(card,1,{rename:false});
     const row=!state.setOrganizerProduction&&MNC_SET_ORGANIZER.rows(state).find(r=>r.nativeId===slot.id);
     if(row)return MNC_SET_ORGANIZER.setLink(state,row,card.id);
@@ -211,7 +212,7 @@
     for(const slot of rows)editCardFields(cardById(slot.cardId),{collectorNumber:MNC_CARD_METADATA.printNumber(slot.number)});
     changed();renderNumbering();
   };
-  $('setExportPlan').onclick=()=>downloadCSV('LX26_Set_Plan.csv',
+  $('setExportPlan').onclick=()=>downloadCSV(plan().code+'_Set_Plan.csv',
     ['Group','Family','Planned','Slot','Proposed number','Card name','Card ID','Current number'],
     planModel.slots(plan()).map(slot=>{
       const group=plan().groups.find(item=>item.id===slot.group),info=planModel.definition(slot.group),card=cardById(slot.cardId);
@@ -470,7 +471,7 @@
     $('typeMarkTools').hidden=!target.mark;
     const own=Boolean(selectedProfile()?.setMark);
     $('resetTypeMark').disabled=!own;
-    $('typeMarkStatus').textContent=own?'Custom mark for this type':'Inherits the LX26 mark';
+    $('typeMarkStatus').textContent=own?'Custom mark for this type':'Inherits the '+plan().code+' mark';
   }
 
   function syncSymbolEditor() {
@@ -1015,13 +1016,13 @@
     const profiles=symbolCanvases(),canvas=document.createElement('canvas');
     canvas.width=1200;canvas.height=Math.ceil(profiles.length/4)*250+70;
     const ctx=canvas.getContext('2d');ctx.fillStyle='#fbf9f2';ctx.fillRect(0,0,canvas.width,canvas.height);
-    ctx.fillStyle='#202820';ctx.font='700 28px sans-serif';ctx.fillText('LX26 · Type standards',30,43);
+    ctx.fillStyle='#202820';ctx.font='700 28px sans-serif';ctx.fillText(plan().code+' · Type standards',30,43);
     for(const [i,profile] of profiles.entries()){
       const x=i%4*300,y=70+Math.floor(i/4)*250;
       await symbols.draw(ctx,symbols.profileSymbol(state,profile.id),x+150,y+98,130,'#000000',profile.id);
       ctx.fillStyle='#202820';ctx.font='700 19px sans-serif';ctx.textAlign='center';ctx.fillText(profile.name,x+150,y+193,280);
     }
-    canvasPNG(canvas,'LX26_Type_Standards.png');
+    canvasPNG(canvas,plan().code+'_Type_Standards.png');
   };
 
   function editSection(section) {
@@ -1055,9 +1056,9 @@
     const linked=itemLinks(card)[0];
     const eligible=canLink(card);
     $('cardOpenSetSlots').disabled=!eligible&&!linked;
-    const message=card.catalogUnlisted?'Restore this item to the catalog to link it to an LX26 slot.':
-      card.classification==='Secret'?'Set Designer slots are for regular LX26 cards.':
-      !eligible?'Set the Set Abbrev to LX26 under Credits & set to link this item.':
+    const message=card.catalogUnlisted?'Restore this item to the catalog to link it to a '+plan().code+' slot.':
+      card.classification==='Secret'?'Set Designer slots are for regular '+plan().code+' cards.':
+      !eligible?'Set the Set Abbrev to '+plan().code+' under Credits & set to link this item.':
       linked?'Linked to '+planModel.definition(linked.group.id).name+', slot '+(linked.index+1)+'.':
       'Choose this card under Linked design in '+group.name+'.';
     setStatus('cardItemSetStatus',message);

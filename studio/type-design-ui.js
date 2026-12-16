@@ -19,7 +19,7 @@
       template:['Movie','Season'].includes(family)?'Standard':fields.template||'Game Frame',characterCategory:info?.category||(family==='Character'?(id==='creature'?'Creature':'Hero'):''),
       characterType:info?.type||'',roleSubtype:info?.subtype||'',artworkProfile:fields.artworkProfile||'standard',
       sourceAssetId:matches[0]?.sourceAssetId||state.assets.find(asset=>asset.id===game.ashArt.id)?.id||state.assets[0]?.id||'',
-      set:game.release,collectionCode:'LX26',collectorNumber:'',typeSymbolMode:'standard',collectionSymbolMode:'standard',
+      set:state.setPlan?.name||game.release,collectionCode:state.setPlan?.code||'LX26',collectorNumber:'',typeSymbolMode:'standard',collectionSymbolMode:'standard',
       ruleTitle:'Preview power',ruleText:'Card-specific powers appear here.',quote:'Your quote appears here.'};
     if(id==='villain')card.characterSubtype=game.villainSubtypeOptions(state)[0];
     applyStartingDesign(card,id);

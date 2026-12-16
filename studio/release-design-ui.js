@@ -22,13 +22,13 @@
     const project=state;
     M.restoreAssignments(project);
     const assignedIds=M.activeIds(project);
-    const available=project.cards.filter(c=>!c.catalogUnlisted&&(!M.isSlotCopy(c)||assignedIds.has(c.id)));
+    const available=project.cards.filter(c=>D.inScope(project,c,'all',assignedIds));
     if(!source&&design){
       const profile=playableDesignType(group||design.designType||'hero');
       source=cardDraft(null,profile?.family||design.designFamily||'Character',profile);
       applyDesignPreset(source,design,{refresh:false});
     }
-    source=source||cardById(currentId)||available[0];
+    source=source||(available.includes(cardById(currentId))?cardById(currentId):available[0]);
     if(!source){alert('Create or choose a source card first.');return;}
     const draft=source;
     const dialog=el('dialog',undefined,'panel so-picker release-design-dialog');dialog.setAttribute('aria-label','Apply design to cards');
@@ -39,7 +39,7 @@
     const groupSelect=select(D.groups(),group||D.groupFor(source)||'all');
     const scopeSelect=select([['assigned','Assigned set cards only'],['all','All assigned cards + source pile'],['pile','Source pile only'],['future','Future cards only'] ],scope);
     const defaults=el('input');defaults.type='checkbox';defaults.checked=saveDefault;
-    const defaultLabel=el('label',undefined,'toggle');defaultLabel.append(defaults,document.createTextNode(' Also save as default for new cards in this type'));
+    const defaultLabel=el('label',undefined,'toggle');defaultLabel.append(defaults,document.createTextNode(' Save as starting default in this project'));
     const preview=el('p',undefined,'muted');preview.setAttribute('role','status');
     const status=el('p',undefined,'status-line');status.setAttribute('role','status');
     let applied=false;
@@ -50,7 +50,7 @@
     });
     function selection(){
       const c=sourceSelect.value==='@source'?draft:cardById(sourceSelect.value);
-      const part=partSelect.value,g=groupSelect.value,scope=scopeSelect.value,s=D.sourceSnapshot(c);
+      const part=partSelect.value,g=groupSelect.value,scope=scopeSelect.value,s=D.sourceSnapshot(c,project);
       const targets=D.eligible(project,scope,g,s,part);
       return {c,part,g,scope,s,targets,save:defaults.checked||scope==='future'};
     }
@@ -58,13 +58,15 @@
       if(state!==project){apply.disabled=true;return;}
       if(scopeSelect.value==='future'){defaults.checked=true;defaults.disabled=true;}else defaults.disabled=false;
       const {part,g,scope,targets,save}=selection();
-      const candidateScope=scope==='future'?[]:project.cards.filter(c=>D.matches(c,g)&&!c.catalogUnlisted&&(scope==='assigned'?M.activeIds(project).has(c.id)&&M.isSlotCopy(c):scope==='pile'?!M.isSlotCopy(c):!M.isSlotCopy(c)||M.activeIds(project).has(c.id)));
+      const candidateScope=scope==='future'?[]:project.cards.filter(c=>D.matches(c,g)&&D.inScope(project,c,scope,assignedIds));
       const skipped=Math.max(0,candidateScope.length-targets.length);
       preview.textContent=targets.length+' existing card'+(targets.length===1?'':'s')+' will change'+(skipped?' · '+skipped+' incompatible families skipped':'')+(save?' · save '+D.groupLabel(g)+' default for future cards':'')+'. '+(scope==='assigned'?'The source pile is untouched.':'')+' Artwork, crops, content, numbering, rarity and holo imprints remain card-specific.';
       apply.textContent=(save?'Save default'+(targets.length?' & apply':''):'Apply')+(targets.length?' to '+targets.length+' card'+(targets.length===1?'':'s'):'');
       apply.disabled=!targets.length&&!save;
       undoButton.hidden=last?.project!==project;
       if(g==='all'&&part==='full')preview.textContent+=' Full layouts only apply to the source family; choose a specific section for mixed types.';
+      if(part==='typeGlyph')preview.textContent+=' Only the same type as the source receives its glyph identity. Use glyph styling for a mixed set.';
+      if(part==='border')preview.textContent+=' Joined assembly borders remain independent.';
     }
     apply.onclick=()=>{
       try{
@@ -100,13 +102,13 @@
     for(const control of [sourceSelect,partSelect,groupSelect,scopeSelect,defaults])control.onchange=refresh;
     footer.append(apply,undoButton,cancel);
     dialog.append(heading,intro,labeled('Design to copy',sourceSelect),labeled('What to apply',partSelect),labeled('Card type / hierarchy',groupSelect),labeled('Apply to',scopeSelect),defaultLabel,
-      el('p','Defaults are layered: All types → Character → Creature → Monster (or another specific type). More specific saved settings take precedence.','tiny muted'),preview,footer,status);
+      el('p','Defaults are project-specific: All types → Character → Creature → Monster (or another specific type). More specific saved settings take precedence. Other saved projects are unchanged.','tiny muted'),preview,footer,status);
     document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();refresh();
   }
   window.MNC_openBulkDesign=open;
   // One entry point from each workspace, not another page to navigate.
   const add=(host,action,label='Apply design…')=>{if(host)host.append(button(label,action));};
-  add($('visualLanguage')?.querySelector('.sectionhead .buttonbar'),()=>open({scope:'assigned'}));
+  add($('visualLanguage')?.querySelector('.sectionhead .buttonbar'),()=>open({scope:'assigned',group:'all',saveDefault:!!state.starterProject}),'Set design standards…');
   add($('studio')?.querySelector('.card-actions .buttonbar'),()=>open({scope:'assigned'}));
   add($('visualLanguage')?.querySelector('.sectionhead .buttonbar'),()=>window.MNC_openSecretRarityEditor?.(),'Secret Rare symbol');
 })();

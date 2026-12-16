@@ -955,6 +955,10 @@ function cardDraft(assetId,family='Character',profile,{designId,characterSubtype
     if(!MNC_MOVIE_DATA.active(card)||MNC_MOVIE_DATA.design(card)?.variant!=='scorecard')MNC_MOVIE_DATA.applyPreset(card,'scorecard',{movieEpisodeLibrary:{episodes:[]}});
     else if(MNC_MOVIE_DATA.design(card)?.scorecardRevision<3)MNC_MOVIE_DATA.upgradeScorecard(card);
   }
+  if(state.setPlan?.code&&state.setPlan.code!=='LX26'){
+    Object.assign(card,{collectionCode:state.setPlan.code,set:state.setPlan.name,edition:state.setPlan.edition||'01'});
+    if(!designId)card.collectionFooterMode='shared';
+  }
   if(!designId)globalThis.MNC_RELEASE_DESIGN?.applyDefaults(state,card);
   if(characterSubtype){card.characterSubtype=characterSubtype;card.subtype=characterSubtype;}
   if(asset?.id===game.ashArt.id){
@@ -1007,7 +1011,7 @@ function createCard(assetId,family='Character',profile,options) {
   const card=cardDraft(assetId,family,profile,options);
   // New cards receive a private copy of the cohesive footer, never a write to
   // the shared footer used by previously created cards.
-  if(!options?.designId){
+  if(!options?.designId&&(!state.setPlan?.code||state.setPlan.code==='LX26')){
     if(front.usesSharedFooter(card))front.setFooterMode(card,'custom',{copyShared:true});
     const layout=front.editable(card),stock=front.sharedFooterSettings(null);
     layout.independentFooter={...layout.independentFooter,fixedBoxes:true,autoContrast:true};

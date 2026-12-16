@@ -35,7 +35,7 @@
    busy=true;create.disabled=true;status.textContent='Preparing independent set…';
    try{
      const p=deep({...project,cards:[],assets:reuse.checked?project.assets:[],sheets:[],cardAssemblies:[]});
-     for(const key of ['setOrganizerProduction','lx26Organizer','lx26PrintPlan','collectionOrganizer','setPlan','packPlan','mergeHistory','activeBackDesignId','backEditingId','customBack','catalogCollections','catalogFileName','catalogImport','movieEpisodeLibrary'])delete p[key];
+     for(const key of ['setOrganizerProduction','lx26Organizer','lx26PrintPlan','collectionOrganizer','setPlan','packPlan','mergeHistory','activeBackDesignId','backEditingId','customBack','catalogCollections','catalogFileName','catalogImport','movieEpisodeLibrary','editionRevision'])delete p[key];
      p.backDesigns=[];p.backMode='mnc';p.customBack=null;p.catalogCollections={};p.setTotals={[k]:100};p.sheets=[newPrintSheet(1)];p.mergeHistory=[];
      p.setPlan={version:1,code:k,name:n,target:100,edition:'01',groups:[]};p.starterProject={version:1,code:k,created:new Date().toISOString()};
      let index=0;
@@ -46,6 +46,7 @@
          const c=cardDraft('',def.family,def);
          Object.assign(c,{id,title,collectionCode:k,set:n,edition:'01',collectorNumber:String(num),classification:'Regular',starterSlot:slotId,releaseReady:false,catalogStatus:'Draft',collectionFooterMode:'shared',setGlyph:'✦',sourceAssetId:'',artworkFilename:''});
          c.collectionSymbolMode='standard';delete c.collectionSymbol;delete c.setGlyphAsset;
+         globalThis.MNC_RELEASE_DESIGN?.applyDefaults(p,c);
          p.cards.push(c);group.slots.push({id:slotId,name:title,cardId:id});
        }
      }

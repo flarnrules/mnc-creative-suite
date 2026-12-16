@@ -10,17 +10,60 @@ globalThis.MNC_RULES_CARD=(()=>{
   const isCopy=c=>is(c)&&typeof c.rulesCopy?.masterId==='string'&&typeof c.rulesCopy?.packId==='string';
   const pad=n=>String(n).padStart(3,'0');
   const defaults={
-    kind:'mnc-quick-rules',version:2,setCode:'LX26',editionLabel:'FIRST EDITION · RULES',frontTitle:'QUICK RULES',
+    kind:'mnc-quick-rules',version:2,setCode:'LX26',editionLabel:'',
+    frontTitle:'Movie Night Club Trading Card Game (MNC TCG)',frontSubtitle:'First Edition Rules (2026-12-12)',
+    headingStyle:'auto',sectionDividers:true,compactLayout:true,
     numberMode:'copies',paperOpacity:.88,
+    parts:[{"frontTitle":"Movie Night Club Trading Card Game (MNC TCG)","frontSubtitle":"First Edition Rules (2026-12-12)","editionLabel":"","headingStyle":"stacked","sectionDividers":true,"compactLayout":false,"bodyMax":32,"paperOpacity":0.88,"front":[{"heading":"Deck building","body":"Prizes are separate stakes; ≤ means up to.","layout":"columns","columns":[{"heading":"Base Deck","body":"- 1 Critic\n- 1 Prize\n- 3 Characters\n- 1 Item","footer":"5 deck cards"},{"heading":"Advanced Deck","body":"- 1 Critic\n- 2 Prizes\n- 3–5 Characters\n- 1–2 Items\n- ≤1 Movie\n- ≤1 Jupie Award","footer":"≤10 deck cards"},{"heading":"Expert Deck","body":"- 1 Critic\n- 3 Prizes\n- 3–6 Characters\n- 1–3 Items\n- ≤1 Movie\n- ≤1 Jupie Award\n- ≤1 Season","footer":"≤13 deck cards"}]},{"heading":"Prize stakes","body":"Your stake unlocks your deck tier. A larger deck gives you more options but puts more Prizes at risk. Season cards are unlocked at Expert only."}]},{"frontTitle":"Movie Night Club Trading Card Game (MNC TCG)","frontSubtitle":"First Edition Rules (2026-12-12)","editionLabel":"","headingStyle":"stacked","sectionDividers":true,"compactLayout":false,"bodyMax":42,"paperOpacity":0.88,"front":[{"heading":"Setup","body":"Place your Prize cards face down to your left. Place your Critic face up to your right.\nObserve each other’s Critic and number of Prizes staked. Play begins as a sequence of matchups.","layout":"diagram","diagram":{"title":"Your side of the table","left":"PRIZES","leftCaption":"Face down","center":"MATCHUP","centerCaption":"Play here","right":"CRITIC","rightCaption":"Face up","backMark":"MNC","centerMark":"?"}}]},{"frontTitle":"Movie Night Club Trading Card Game (MNC TCG)","frontSubtitle":"First Edition Rules (2026-12-12)","editionLabel":"","headingStyle":"auto","sectionDividers":true,"compactLayout":false,"bodyMax":42,"paperOpacity":0.88,"front":[{"heading":"Matchups","body":"Both commit Character card(s) face down. Reveal together; 5 seconds to act."},{"heading":"Actions","body":"- Do nothing (pass)\n- Use your Character’s special power\n- Play an Item card"},{"heading":"Timing","body":"Plays resolve in order. Items follow card text; some are anytime or for laughs. Optional: at most 1 gameplay action ahead (gags exempt)."},{"heading":"Resolve","body":"Compare matchup symbols and card effects. Survivors return to hand; defeated Characters go to Graveyard."}]},{"frontTitle":"Movie Night Club Trading Card Game (MNC TCG)","frontSubtitle":"First Edition Rules (2026-12-12)","editionLabel":"","headingStyle":"stacked","sectionDividers":true,"compactLayout":false,"bodyMax":42,"paperOpacity":0.88,"front":[{"heading":"Fatal plays","body":"Normal plays stop. Only applicable protection, revival or last-stand effects may respond. Self Destruct can defeat both; either may protect."},{"heading":"Game over","body":"When a player has lost 3 Characters to their Graveyard, the game ends. Winner takes all the opponent’s Prize cards."},{"heading":"Narrow victory","body":"If both lose their third Character in one matchup, count cards in hand after final plays. The smaller hand wins only 1 opposing Prize. Equal hands draw; return all other stakes."}]}],
     front:[
-      {heading:'SETUP',body:'3 distinct Characters + up to 3 extra distinct Redshirts. Reveal a Critic; hold up to 1 Item. Optional Movie beside Critic.'},
-      {heading:'ROUND',body:'Commit 1 Character, 2 Redshirts (mark lead) or 3 matching Mega parts face down. Reveal together.'},
-      {heading:'MATCH',body:'Hero > Villain > Creature > Hero (beats). Same types draw. Passives/On reveal → matchup → After matchup → End of round. Printed rules override.'},
-      {heading:'SPECIALS',body:'Redshirt pair: lead rule only, defeat = 2. Sidekick: bonus after named partner appears earlier. Mega: named counters only, discard all 3 regardless, defeat = 1. Agree Mega allowance.'},
-      {heading:'ITEM',body:'One Item use per match at its timing. Jupie needs a displayed Character from its winning film or its Movie beside your Critic.'},
-      {heading:'WIN',body:'Ordinary winners/draws return to hand; defeated out. Lose 3 Characters = lose; both at 3 = draw. Resolve Before match ends powers first.'}
+      {"heading":"Deck","body":"1 Critic; stake 1–3 Prizes separately.\n- 1 Prize: 3 Characters + 1 Item (5 cards).\n- 2 Prizes: 3–5 Characters + 1–2 Items.\n- 3 Prizes: 3–6 Characters + 1–3 Items.\n2+: 1 each Movie, Jupie Award, Season (opt.)."},
+      {"heading":"Setup","body":"Prizes face down left; Critic face up right. Check Critics & Prize counts."},
+      {"heading":"Matchup","body":"Commit Character(s) face down; reveal together. 5 sec: pass, use own power or play Item. Resolve in order; compare symbols."},
+      {"heading":"Items","body":"Follow card timing/effects; some anytime, some just jokes. Optional: max 1 action ahead (gags exempt)."},
+      {"heading":"Fatal","body":"Stop normal plays. Only applicable protection, revival or last-stand effects. Self Destruct can defeat both; either may protect."},
+      {"heading":"Win","body":"Survivors to hand; defeated to Graveyard. Lose 3 Characters: opponent takes all your Prizes. Both lose 3rd together? Smaller hand after final plays wins 1 opposing Prize. Equal hands draw; return other stakes."}
     ]
   };
+  // A master can contain several rule parts. Physical pack copies retain
+  // their own identity and holo; the ordinal alone selects the part.
+  const MAX_PARTS=12;
+  const DRAFT_TEXT='DRAFT — add the remaining rules before printing.';
+  const hasParts=data=>Array.isArray(data?.parts)&&data.parts.length>=1&&data.parts.length<=MAX_PARTS;
+  const partCount=data=>hasParts(data)?data.parts.length:1;
+  const partIndex=(data,ordinal)=>((Math.max(1,Math.trunc(Number(ordinal)||1))-1)%partCount(data));
+  function partForCard(c,data){
+    return Number.isInteger(c?.rulesPreviewPart)?Math.max(0,Math.min(partCount(data)-1,c.rulesPreviewPart)):partIndex(data,c?.rulesCopy?.number);
+  }
+  function editPart(data,i=0){return hasParts(data)?data.parts[i]:data;}
+  function pageView(data,i=0){
+    if(!hasParts(data))return data;
+    const part=data.parts[i]||{};
+    const view={...data,...part,kind:data.kind,version:data.version,setCode:data.setCode,numberMode:data.numberMode,front:part.front};
+    delete view.parts;return view;
+  }
+  function partFrom(data){
+    const out={};
+    for(const k of ['frontTitle','frontSubtitle','editionLabel','headingStyle','sectionDividers','compactLayout','bodyMax','paperOpacity','front'])if(data[k]!==undefined)out[k]=copy(data[k]);
+    return out;
+  }
+  function newPart(data){
+    return {...partFrom(editPart(data,0)),front:[{heading:'',body:''}],editionLabel:''};
+  }
+  function ensureFive(data){
+    if(!hasParts(data))data.parts=[partFrom(data)];
+    while(data.parts.length<5){
+      const part=newPart(data);part.front=[{heading:'Additional rules',body:DRAFT_TEXT}];data.parts.push(part);
+    }
+    return data;
+  }
+  function draftParts(data){
+    return Array.from({length:partCount(data)},(_,i)=>i).filter(i=>editPart(data,i)?.front?.some(row=>String(row.body||'').includes(DRAFT_TEXT)));
+  }
+  function serialLabels(c,p,index,count){
+    const total=c?.rulesCopy?.total||packList(p).length;
+    return {pack:'PACK '+(c?.rulesCopy?pad(c.rulesCopy.number)+'/'+pad(total||1):'—/'+pad(total||1)),
+      rule:'RULE '+pad(index+1)+'/'+pad(count)};
+  }
   function master(p,c){
     if(!isCopy(c))return is(c)?c:null;
     return p?.cards?.find(x=>x.id===c.rulesCopy.masterId&&is(x)&&!isCopy(x))||null;
@@ -31,8 +74,9 @@ globalThis.MNC_RULES_CARD=(()=>{
     if(is(c)&&c.rulesInsert.version===2)return copy(c.rulesInsert);
     const d=copy(defaults),previous=c?.rulesInsert,code=text(previous?.setCode||p.setPlan?.code).toUpperCase();
     if(/^[A-Z0-9-]{1,12}$/.test(code))d.setCode=code;
-    if(previous?.frontTitle)d.frontTitle=text(previous.frontTitle).slice(0,60);
-    if(previous?.editionLabel)d.editionLabel=text(previous.editionLabel).slice(0,60);
+    if(d.setCode!=='LX26'){d.frontSubtitle='Rules';for(const part of d.parts||[])part.frontSubtitle='Rules';ensureFive(d);}
+    if(previous?.frontTitle)d.frontTitle=text(previous.frontTitle).slice(0,120);
+    if(previous?.editionLabel)d.editionLabel=text(previous.editionLabel).slice(0,100);
     return d;
   }
   function freshId(p,prefix='MNC-RULES-'){
@@ -41,7 +85,7 @@ globalThis.MNC_RULES_CARD=(()=>{
   }
   function record(p,data){
     return {
-      id:freshId(p),title:'Quick Rules — '+data.setCode,family:'Archive',template:'Archive',rulesInsert:copy(data),
+      id:freshId(p),title:partCount(data)>1?'Rules series — '+data.setCode+' ('+partCount(data)+' parts)':'Quick Rules — '+data.setCode,family:'Archive',template:'Archive',rulesInsert:copy(data),
       sourceAssetId:'',collectorNumber:'',collectionCode:'',set:'',classification:'Reference',rarity:'Unassigned',
       catalogStatus:'Rules insert',accent:palette.gold,mainColor:palette.navy,tags:['rules insert'],fit:'cover',zoom:1,panX:0,panY:0,
       cutRadius:38,showStats:false,gameData:{},releaseReady:false
@@ -77,9 +121,14 @@ globalThis.MNC_RULES_CARD=(()=>{
     if(!is(m))return 'RULES';
     if(m.rulesInsert.numberMode!=='copies')return number(m,p);
     const i=packList(p).findIndex(x=>x.id===pack);
-    return i<0?'RULES':'R'+pad(i+1)+'-R'+pad(packList(p).length);
+    if(i<0)return 'RULES';
+    const total=packList(p).length,n=partCount(m.rulesInsert);
+    return n>1?pad(i+1)+'/'+pad(total)+' · '+pad(partIndex(m.rulesInsert,i+1)+1)+'/'+pad(n):'R'+pad(i+1)+'-R'+pad(total);
   }
-  function titleForCopy(c){return 'Rules '+number(c)+' · '+c.rulesInsert.setCode;}
+  function titleForCopy(c){
+    const n=partCount(c.rulesInsert);
+    return 'Rules '+number(c)+' · '+c.rulesInsert.setCode+(n>1?' · Part '+(partIndex(c.rulesInsert,c.rulesCopy?.number)+1)+'/'+n:'');
+  }
   // Explicit Save/Prepare only. Existing numbered copies are found by pack ID,
   // preserving their independent imprints and IDs when plans are rebuilt.
   function prepareCopies(p,c=linked(p)){
@@ -142,66 +191,241 @@ globalThis.MNC_RULES_CARD=(()=>{
     const dup=repeatedHolo(p,list);
     return list.filter(x=>x.card&&(!hasHolo(p,x.card)||dup.has(x.card.id)));
   }
+  // Preserve explicit line breaks and recognize common bullet syntax, including
+  // pasted "-1 CRITIC" lines. Blank lines between bullets stay compact.
+  const cleanBody=v=>typeof v==='string'?v.replace(/\r\n?/g,'\n').replace(/&(?:#x20|#32|nbsp);/gi,' '):'';
+  function bodyBlocks(value){
+    const blocks=[];let blank=false;
+    for(const raw of cleanBody(value).split('\n')){
+      const t=raw.trim();
+      if(!t){if(blocks.length)blank=true;continue;}
+      if(/^[-–*+•]$/.test(t))continue; // unfinished bullet, not printed
+      const match=t.match(/^(?:[•]\s*|[-–*+]\s+|[-–](?=\d))(.+)$/);
+      const bullet=!!match,s=(match?match[1]:t).trim();
+      if(!s)continue;
+      blocks.push({s,bullet,spaced:blank&&!(bullet&&blocks.at(-1)?.bullet)});
+      blank=false;
+    }
+    return blocks;
+  }
+  const headingMode=data=>['auto','stacked','inline'].includes(data?.headingStyle)?data.headingStyle:'auto';
   function structuralIssues(data){
     const out=[];
     if(data?.kind!=='mnc-quick-rules'||data.version!==2)return ['Open Edit rules card and save the new single-sided reference.'];
     if(!/^[A-Z0-9-]{1,12}$/.test(text(data.setCode)))out.push('Enter a set code of 1–12 letters, numbers or hyphens.');
     if(data.numberMode!=='copies')out.push('Choose one independently numbered rules card per pack.');
-    for(const k of ['frontTitle','editionLabel'])if(!text(data[k])||text(data[k]).length>60)out.push('Enter a short '+(k==='frontTitle'?'title':'footer label')+'.');
+    for(const [k,max,label] of [['frontTitle',120,'title'],['frontSubtitle',120,'subtitle'],['editionLabel',100,'footer label']]){
+      if(data[k]!=null&&(typeof data[k]!=='string'||text(data[k]).length>max))out.push('Enter a '+label+' of '+max+' characters or fewer (or leave it blank).');
+    }
     if(!Array.isArray(data.front)||data.front.length<1||data.front.length>8)return [...out,'Add 1–8 rules sections.'];
     for(const [i,r] of data.front.entries()){
-      if(typeof r?.heading!=='string'||text(r.heading).length>40)out.push('Section '+(i+1)+': heading must be 40 characters or fewer.');
-      if(!text(r?.body)||text(r.body).length>400)out.push('Section '+(i+1)+': enter 1–400 characters.');
+      if(typeof r?.heading!=='string'||text(r.heading).length>80)out.push('Section '+(i+1)+': heading must be 80 characters or fewer.');
+      const special=r?.layout==='columns'||r?.layout==='diagram';
+      if(typeof r?.body!=='string'||text(r.body).length>1200||(!special&&!bodyBlocks(r.body).length))out.push('Section '+(i+1)+': enter rules text (up to 1200 characters).');
+      if(r?.layout==='columns'){
+        if(!Array.isArray(r.columns)||r.columns.length!==3)out.push('Section '+(i+1)+': provide three columns.');
+        else for(const [j,c] of r.columns.entries()){
+          if(!c||typeof c.heading!=='string'||c.heading.length>80||typeof c.body!=='string'||c.body.length>1200||!bodyBlocks(c.body).length||typeof c.footer!=='string'||c.footer.length>100)
+            out.push('Section '+(i+1)+', column '+(j+1)+': provide a valid list and editable labels.');
+        }
+      }
+      if(r?.layout==='diagram'){
+        if(!r.diagram||['title','left','leftCaption','center','centerCaption','right','rightCaption','backMark','centerMark'].some(k=>typeof r.diagram[k]!=='string'||r.diagram[k].length>80))
+          out.push('Section '+(i+1)+': enter valid diagram labels.');
+      }
     }
     return out;
   }
-  // Mixed-weight labels and body share the same line. This avoids spending
-  // eight entire 30px rows on section headings on a poker-sized card.
-  function fit(ctx,rows){
-    if(!Array.isArray(rows)||!rows.length)return null;
-    const width=W-2*X,available=BODY_BOTTOM-BODY_TOP;
+  const words=(v,b=false)=>text(v).split(/\s+/).filter(Boolean).map(s=>({s,b}));
+  // The same wrapping function measures the preview and final print. Bullet
+  // first and continuation lines share an indent; only the first gets a dot.
+  function wrapRuns(ctx,items,{size,width=W-2*X,indent=0,bullet=false,before=0,boldWeight=700,regularWeight=400}={}){
+    const bold=boldWeight+' '+size+'px Arial, sans-serif',regular=regularWeight+' '+size+'px Arial, sans-serif';
+    const measure=(s,b)=>{ctx.font=b?bold:regular;return ctx.measureText(s).width;};
+    const capacity=width-indent;
+    let lines=[],runs=[],used=indent;
+    function push(){
+      if(runs.length)lines.push({runs,bullet:bullet&&!lines.length,before:lines.length?0:before,indent});
+      runs=[];used=indent;
+    }
+    for(const w of items){
+      let parts=[w.s];
+      if(measure(w.s,w.b)>capacity){
+        parts=[];let piece='';
+        for(const ch of w.s){
+          if(piece&&measure(piece+ch,w.b)>capacity){parts.push(piece);piece=ch;}else piece+=ch;
+        }
+        if(piece)parts.push(piece);
+      }
+      for(const [i,s] of parts.entries()){
+        const len=measure(s,w.b),gap=runs.length?measure(' ',w.b):0;
+        if(runs.length&&(i>0||used+gap+len>width))push();
+        if(runs.length)used+=measure(' ',w.b);
+        runs.push({s,b:w.b,x:used});used+=len;
+      }
+    }
+    push();return lines;
+  }
+  function columnRows(ctx,cols,size,compact){
+    const width=W-2*X,gutter=8,cw=(width-2*gutter)/3;
+    const dividers=[cw+gutter/2,2*(cw+gutter)-gutter/2],result=[];
+    // Narrow cells may use a tiny bullet and at most 8% horizontal
+    // condensation. Longer text uses the same word wrapping as normal rules.
+    function cell(value,{font=size,bold=false,bullet=false,center=false,before=0}={}){
+      const s=text(value).replace(/\s+/g,' ');if(!s)return [];
+      const indent=bullet?Math.ceil(font*.4):0,cap=cw-indent-(center?8:0);
+      ctx.font=(bold?700:400)+' '+font+'px Arial, sans-serif';
+      if(ctx.measureText(s).width<=cap*1.08)
+        return [{runs:[{s,b:bold,x:center?cw/2:indent,size:font,maxWidth:cap,align:center?'center':'left'}],bullet,indent,before}];
+      return wrapRuns(ctx,words(s,bold),{size:font,width:cw,indent,bullet,before}).map(l=>({...l,runs:l.runs.map(w=>({...w,size:font,maxWidth:cw-w.x}))}));
+    }
+    function append(cells,font=size,footer=false){
+      const height=Math.max(...cells.map(l=>l.length));
+      for(let row=0;row<height;row++){
+        const l={runs:[],markers:[],before:0,lead:Math.ceil(font*(compact?1.09:1.3)),columnDividers:dividers,columnFooter:footer&&row===0};
+        for(let i=0;i<3;i++){
+          const chosen=cells[i][row];if(!chosen)continue;
+          const offset=i*(cw+gutter);
+          l.before=Math.max(l.before,chosen.before||0);
+          if(chosen.bullet)l.markers.push({x:offset,size:font,maxWidth:Math.max(5,chosen.indent-2)});
+          l.runs.push(...chosen.runs.map(w=>({...w,x:w.x+offset})));
+        }
+        if(l.columnFooter)l.before+=3;
+        result.push(l);
+      }
+    }
+    const headSize=Math.max(MIN_SIZE,Math.min(29,size-1));
+    append(cols.map(c=>cell(c.heading,{font:headSize,bold:true,center:true})),headSize);
+    if(result.length)result[0].before+=4;
+    const blocks=cols.map(c=>bodyBlocks(c.body));
+    for(let row=0;row<Math.max(...blocks.map(l=>l.length));row++)
+      append(blocks.map(list=>list[row]?cell(list[row].s,{bullet:list[row].bullet,before:list[row].spaced?3:0}):[]));
+    const footerSize=Math.max(MIN_SIZE,Math.min(30,size-1));
+    append(cols.map(c=>cell(c.footer,{font:footerSize,bold:true,center:true})),footerSize,true);
+    return result;
+  }
+
+  function drawSetupDiagram(ctx,d,y,h,size){
+    const w=W-2*X,gap=18,cw=(w-2*gap)/3,top=y+Math.round(size*1.47);
+    const cardW=Math.min(140,cw-34),cardH=Math.min(190,h-115);
+    line(ctx,text(d.title),W/2,y,w,Math.min(size,34),700,palette.label,'center');
+    for(let i=0;i<3;i++){
+      const cx=X+i*(cw+gap)+cw/2,x=cx-cardW/2;
+      if(i===0){
+        for(let k=2;k>=0;k--){
+          ctx.fillStyle=palette.navy;ctx.fillRect(x+k*5,top-k*5,cardW,cardH);
+          ctx.strokeStyle=palette.gold;ctx.lineWidth=3;ctx.strokeRect(x+k*5+2,top-k*5+2,cardW-4,cardH-4);
+        }
+        line(ctx,text(d.backMark),cx,top+Math.round(cardH*.41),cardW-20,Math.min(size+3,36),800,palette.gold,'center');
+      }else if(i===1){
+        ctx.save();ctx.strokeStyle=palette.label;ctx.lineWidth=3;ctx.setLineDash([9,8]);ctx.strokeRect(x+2,top+2,cardW-4,cardH-4);ctx.restore();
+        line(ctx,text(d.centerMark),cx,top+Math.round(cardH*.33),cardW-20,Math.min(size+12,48),800,palette.label,'center');
+      }else{
+        ctx.fillStyle='#fff9eb';ctx.fillRect(x,top,cardW,cardH);
+        ctx.strokeStyle=palette.label;ctx.lineWidth=3;ctx.strokeRect(x+2,top+2,cardW-4,cardH-4);
+        ctx.fillStyle=palette.gold;ctx.fillRect(x+12,top+15,cardW-24,19);
+        ctx.fillStyle=palette.navy;ctx.beginPath();ctx.arc(cx,top+Math.round(cardH*.47),22,0,Math.PI*2);ctx.fill();
+        ctx.fillRect(x+20,top+cardH-37,cardW-40,10);
+      }
+      const key=['left','center','right'][i],labelY=top+cardH+12;
+      line(ctx,text(d[key]),cx,labelY,cw,Math.min(size,32),700,palette.label,'center');
+      line(ctx,text(d[key+'Caption']),cx,labelY+Math.min(size,32)+4,cw,Math.min(size-1,30),400,palette.ink,'center');
+    }
+  }
+  function headerLayout(ctx,data={}){
     ctx.save();
     try{
-      for(let size=MAX_SIZE;size>=MIN_SIZE;size--){
-        const lead=Math.ceil(size*1.18),gap=8;
-        const bold='700 '+size+'px Arial, sans-serif',regular='400 '+size+'px Arial, sans-serif';
-        const measure=(s,b)=>{ctx.font=b?bold:regular;return ctx.measureText(s).width;};
-        const sections=rows.map(r=>{
-          const words=[...text(r.heading).toUpperCase().split(/\s+/).filter(Boolean).map((v,i,a)=>({s:v+(i===a.length-1?' ·':''),b:true})),
-                       ...text(r.body).split(/\s+/).filter(Boolean).map(s=>({s,b:false}))];
-          let lines=[],line=[],used=0;
-          const push=()=>{if(line.length)lines.push(line);line=[];used=0;};
-          for(const w of words){
-            let parts=[w.s];
-            if(measure(w.s,w.b)>width){
-              parts=[];let piece='';
-              for(const ch of w.s){
-                if(piece&&measure(piece+ch,w.b)>width){parts.push(piece);piece=ch;}else piece+=ch;
-              }
-              if(piece)parts.push(piece);
-            }
-            for(const [i,s] of parts.entries()){
-              const gapW=line.length?measure(' ',w.b):0,len=measure(s,w.b);
-              if(line.length&&(i>0||used+gapW+len>width))push();
-              if(line.length)used+=gapW;
-              line.push({s,b:w.b,x:used});used+=len;
+      const lines=[];let y=30;const compact=data.compactLayout===true;
+      function add(value,max,min,weight,color){
+        const items=words(text(value).slice(0,120),true);
+        if(!items.length)return;
+        let best=null;
+        if(compact){
+          const full=items.map(w=>w.s).join(' '),limit=W-2*X;
+          // Fit a long header on one line with at most modest horizontal
+          // compression; never reduce the body's established minimum size.
+          for(let size=max;size>=min;size--){
+            ctx.font=weight+' '+size+'px Arial, sans-serif';
+            if(ctx.measureText(full).width<=limit*1.07){
+              if(lines.length)y+=5;
+              lines.push({runs:[{s:full,b:true,x:0}],size,weight,color,y});
+              y+=Math.ceil(size*1.13);
+              return;
             }
           }
-          push();return lines;
+        }
+        // Prefer a legible single line. A longer title may use two or
+        // more lines automatically; its body region adjusts to match.
+        for(const goal of [1,2]){
+          for(let size=max;size>=min;size--){
+            const wrapped=wrapRuns(ctx,items,{size,boldWeight:weight});
+            if(wrapped.length<=goal){best={size,wrapped};break;}
+          }
+          if(best)break;
+        }
+        if(!best)best={size:min,wrapped:wrapRuns(ctx,items,{size:min,boldWeight:weight})};
+        if(lines.length)y+=5;
+        for(const l of best.wrapped){
+          lines.push({runs:l.runs,size:best.size,weight,color,y});
+          y+=Math.ceil(best.size*1.13);
+        }
+      }
+      add(data.frontTitle,compact?38:46,30,800,palette.paper);
+      add(data.frontSubtitle,compact?26:29,22,700,palette.gold);
+      const panelTop=lines.length?y+(compact?6:9):32;
+      return {lines,panelTop,bodyTop:panelTop+(compact?12:17)};
+    }finally{ctx.restore();}
+  }
+  function fit(ctx,rows,header,style,compact=false,maxSize=MAX_SIZE){
+    if(!Array.isArray(rows)||!rows.length)return null;
+    const available=BODY_BOTTOM-header.bodyTop;
+    ctx.save();
+    try{
+      for(let size=maxSize;size>=MIN_SIZE;size--){
+        const lead=Math.ceil(size*(compact?1.12:1.18)),gap=compact?5:8,paraGap=compact?3:Math.max(4,Math.round(size*.18));
+        const sections=rows.map(r=>{
+          const blocks=bodyBlocks(r.body),head=words(r.heading,true),lines=[];
+          const stacked=style==='stacked'||!blocks.length||!!blocks[0]?.bullet||(style==='auto'&&blocks.length>1);
+          if(head.length&&stacked)lines.push(...wrapRuns(ctx,head,{size}));
+          for(const [i,b] of blocks.entries()){
+            const items=words(b.s);
+            if(i===0&&head.length&&!stacked){
+              const label=head.map((w,j)=>({...w,s:w.s+(j===head.length-1?' ·':'')}));
+              items.unshift(...label);
+            }
+            const indent=b.bullet?Math.ceil(size*1.12):0;
+            lines.push(...wrapRuns(ctx,items,{size,indent,bullet:b.bullet,before:b.spaced?paraGap:0}));
+          }
+          if(r.layout==='columns')lines.push(...columnRows(ctx,r.columns,size,compact));
+          if(r.layout==='diagram')lines.push({runs:[],before:10,lead:350,diagram:r.diagram});
+          return lines;
         });
-        const height=sections.reduce((s,lines)=>s+lines.length*lead,0)+(sections.length-1)*gap;
+        const height=sections.reduce((sum,lines)=>sum+lines.reduce((h,l)=>h+(l.before||0)+(l.lead??lead),0),0)+(sections.length-1)*gap;
         if(height<=available)return {sections,lead,gap,size,height};
       }
       return null;
     }finally{ctx.restore();}
   }
-  function preflight(data,ctx){
-    const errors=structuralIssues(data);
-    if(errors.length)return {errors,front:null};
+  function preflightSingle(data,ctx){
     ctx??=document.createElement('canvas').getContext('2d');
-    const front=fit(ctx,data.front);
-    if(!front)errors.push('Rules text is too long for a readable single face. Shorten one or more sections.');
-    return {errors,front};
+    const header=headerLayout(ctx,data||{}),errors=structuralIssues(data);
+    if(errors.length)return {errors,front:null,header};
+    const maxSize=Math.max(MIN_SIZE,Math.min(48,Math.round(Number(data.bodyMax)||MAX_SIZE)));
+    const front=fit(ctx,data.front,header,headingMode(data),data.compactLayout===true,maxSize);
+    if(!front)errors.push('Rules text is too long for a readable single face. Enable compact spacing, use inline headings, or shorten sections.');
+    return {errors,front,header};
+  }
+  function preflight(data,ctx,selected=0,all=true){
+    ctx??=document.createElement('canvas').getContext('2d');
+    const count=partCount(data),i=Math.max(0,Math.min(count-1,Math.trunc(Number(selected)||0)));
+    const current=preflightSingle(pageView(data,i),ctx),errors=[];
+    if(data?.parts!==undefined&&!hasParts(data))errors.push('A rules series needs 1–'+MAX_PARTS+' parts.');
+    for(let j=0;j<count;j++){
+      if(j!==i&&!all)continue;
+      const check=j===i?current:preflightSingle(pageView(data,j),ctx);
+      errors.push(...check.errors.map(message=>count>1?'Part '+(j+1)+': '+message:message));
+    }
+    return {...current,errors,partIndex:i,partCount:count};
   }
   function issues(c,p=typeof state!=='undefined'?state:null){
     if(!is(c))return ['Not a generated rules reference.'];
@@ -214,8 +438,10 @@ globalThis.MNC_RULES_CARD=(()=>{
   function runIssues(p,c){
     if(!is(c)||c.rulesInsert.version!==2)return issues(c,p);
     const errors=issues(c,p);
+    for(const i of draftParts(c.rulesInsert))errors.push('Rules part '+(i+1)+' still has draft placeholder wording. Replace it before production.');
     if(c.rulesInsert.numberMode==='copies'){
       let list;try{list=packCopies(p,c);}catch(e){return [...errors,e.message];}
+      if(list.length&&list.length<partCount(c.rulesInsert))errors.push('The pack plan has fewer packs than rules parts; some parts would never print.');
       if(!list.length||list.some(x=>!x.card||x.card.rulesCopy.number!==x.index||x.card.rulesCopy.total!==x.total))errors.push('Prepare the numbered rules copies before printing.');
       const missing=list.filter(x=>x.card&&!hasHolo(p,x.card)).length;
       if(missing)errors.push(missing+' numbered rules copies need their own background holo. Use Generate missing holos in Foil Lab.');
@@ -232,43 +458,67 @@ globalThis.MNC_RULES_CARD=(()=>{
     ctx.fillStyle=/^#[0-9a-f]{6}$/i.test(c.mainColor||'')?c.mainColor:palette.navy;
     ctx.fillRect(0,0,W,H);
   }
-  function panel(ctx,c){
-    // Foil remains visible in the outside trim and upper/lower bands.
-    // A translucent, pale text field keeps the printed rules readable.
+  function panel(ctx,c,check){
+    const top=check.header.panelTop;
     const opacity=Math.max(.76,Math.min(1,Number.isFinite(c.rulesInsert.paperOpacity)?c.rulesInsert.paperOpacity:.88));
-    ctx.fillStyle='rgba(255,249,235,'+opacity+')';ctx.fillRect(22,126,W-44,861);
-    ctx.fillStyle=palette.gold;ctx.fillRect(22,122,W-44,4);ctx.fillRect(22,987,W-44,4);
+    ctx.fillStyle='rgba(255,249,235,'+opacity+')';ctx.fillRect(22,top,W-44,Math.max(0,987-top));
+    ctx.fillStyle=palette.gold;ctx.fillRect(22,top-4,W-44,4);ctx.fillRect(22,987,W-44,4);
   }
   function lettering(ctx,c,p,check){
-    const data=c.rulesInsert,fitData=check.front;
-    // Local dark strips protect the title and serial against bright randomized foil.
-    ctx.fillStyle='rgba(25,37,48,.72)';ctx.fillRect(30,25,W-60,87);ctx.fillRect(28,994,W-56,39);
-    line(ctx,'MNC TCG / '+(text(data.setCode)||'LX26')+' / 2 PLAYERS',X,30,W-2*X,23,700,palette.gold);
-    line(ctx,text(data.frontTitle)||'QUICK RULES',X,61,W-2*X,49,800,palette.paper);
-    line(ctx,text(data.editionLabel)||'RULES REFERENCE',X,1001,380,20,700,palette.paper);
-    line(ctx,number(c,p),W-X,999,260,25,800,palette.gold,'right');
-    if(!fitData){line(ctx,'Edit rules text before printing.',X,BODY_TOP,W-2*X,30,700,palette.label);return;}
-    let y=BODY_TOP;
+    const data=c.rulesInsert,fitData=check.front,header=check.header;
+    // Header wording is entirely user-owned. Empty title/subtitle reclaim
+    // space rather than rendering the previous fixed MNC/players strap.
+    ctx.fillStyle='rgba(25,37,48,.72)';
+    if(header.lines.length)ctx.fillRect(30,25,W-60,Math.max(0,header.panelTop-34));
+    ctx.fillRect(28,994,W-56,39);
+    for(const h of header.lines)for(const w of h.runs)
+      line(ctx,w.s,X+w.x,h.y,W-2*X-w.x,h.size,h.weight,h.color);
+    if(check.partCount>1){
+      const labels=serialLabels(c,p,check.partIndex,check.partCount);
+      line(ctx,labels.pack,X,999,244,23,800,palette.gold);
+      if(text(data.editionLabel))line(ctx,text(data.editionLabel),W/2,1001,W-2*X-480,17,700,palette.paper,'center');
+      line(ctx,labels.rule,W-X,999,244,23,800,palette.gold,'right');
+    }else{
+      if(text(data.editionLabel))line(ctx,text(data.editionLabel),X,1001,380,20,700,palette.paper);
+      line(ctx,number(c,p),W-X,999,260,25,800,palette.gold,'right');
+    }
+    if(!fitData){line(ctx,'Edit rules text before printing.',X,header.bodyTop,W-2*X,30,700,palette.label);return;}
+    let y=header.bodyTop;
     for(const [i,lines] of fitData.sections.entries()){
-      if(i){ctx.strokeStyle='#d7c9ac';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(X,y-4);ctx.lineTo(W-X,y-4);ctx.stroke();}
+      if(i&&data.sectionDividers!==false){ctx.strokeStyle='#d7c9ac';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(X,y-4);ctx.lineTo(W-X,y-4);ctx.stroke();}
       for(const l of lines){
-        for(const w of l)line(ctx,w.s,X+w.x,y,W-2*X-w.x,fitData.size,w.b?700:400,w.b?palette.label:palette.ink);
-        y+=fitData.lead;
+        y+=l.before||0;
+        const lead=l.lead??fitData.lead;
+        if(l.diagram){drawSetupDiagram(ctx,l.diagram,y,lead,fitData.size);y+=lead;continue;}
+        if(data.sectionDividers!==false&&l.columnDividers){
+          ctx.strokeStyle='#d7c9ac';ctx.lineWidth=1;ctx.beginPath();
+          for(const x of l.columnDividers){ctx.moveTo(X+x,y);ctx.lineTo(X+x,y+lead);}
+          if(l.columnFooter){ctx.moveTo(X,y-2);ctx.lineTo(W-X,y-2);}
+          ctx.stroke();
+        }
+        if(l.bullet)line(ctx,'•',X+3,y,Math.max(10,l.indent-5),fitData.size,700,palette.ink);
+        for(const dot of l.markers||[]){
+          ctx.fillStyle=palette.ink;ctx.beginPath();ctx.arc(X+dot.x+4,y+Math.round(dot.size*.55),Math.max(2,dot.size*.085),0,Math.PI*2);ctx.fill();
+        }
+        for(const w of l.runs)line(ctx,w.s,X+w.x,y,w.maxWidth??(W-2*X-w.x),w.size??fitData.size,w.b?700:400,w.b?palette.label:palette.ink,w.align||'left');
+        y+=lead;
       }
       y+=fitData.gap;
     }
   }
   function paint(ctx,c,p=typeof state!=='undefined'?state:null,validation=null){
-    const shown=c.rulesInsert?.version===2?c:{...c,rulesInsert:draft(p||{},c)};
-    const check=validation||preflight(shown.rulesInsert,ctx);
-    ctx.save();try{paper(ctx,shown);panel(ctx,shown);lettering(ctx,shown,p,check);}finally{ctx.restore();}
+    const root=c.rulesInsert?.version===2?c.rulesInsert:draft(p||{},c);
+    const check=validation||preflight(root,ctx,partForCard(c,root),false);
+    const shown={...c,rulesInsert:pageView(root,check.partIndex??0)};
+    ctx.save();try{paper(ctx,shown);panel(ctx,shown,check);lettering(ctx,shown,p,check);}finally{ctx.restore();}
     return !!check.front;
   }
   function addLayers(scene,ctx,c,p){
-    const shown=c.rulesInsert?.version===2?c:{...c,rulesInsert:draft(p||{},c)};
-    const bounds={x:0,y:0,w:W,h:H},check=preflight(shown.rulesInsert,ctx);
+    const root=c.rulesInsert?.version===2?c.rulesInsert:draft(p||{},c);
+    const bounds={x:0,y:0,w:W,h:H},check=preflight(root,ctx,partForCard(c,root),false);
+    const shown={...c,rulesInsert:pageView(root,check.partIndex)};
     scene.add('background',bounds,paint=>paper(paint,shown),{label:'Rules holo background'});
-    scene.add('rulesPanel',bounds,paint=>panel(paint,shown),{label:'Readable rules paper',rect:bounds,hit:'none'});
+    scene.add('rulesPanel',bounds,paint=>panel(paint,shown,check),{label:'Readable rules paper',rect:bounds,hit:'none'});
     scene.add('rulesText',bounds,paint=>lettering(paint,shown,p,check),{label:'Rules text & separate serial',rect:bounds,hit:'none',foilText:true});
   }
   function canvas(c,{w=W,h=H,rounded=false,p=typeof state!=='undefined'?state:null}={}){
@@ -296,7 +546,7 @@ globalThis.MNC_RULES_CARD=(()=>{
     if(!existing)p.cards.push(c);
     if(c.rulesInsert.version===1&&!c.rulesInsertV1Backup)c.rulesInsertV1Backup=copy(c.rulesInsert);
     const changedMode=c.rulesInsert?.numberMode!==data.numberMode;
-    c.rulesInsert=copy(data);c.title='Quick Rules — '+data.setCode;
+    c.rulesInsert=copy(data);c.title=partCount(data)>1?'Rules series — '+data.setCode+' ('+partCount(data)+' parts)':'Quick Rules — '+data.setCode;
     if(!c.mainColor)c.mainColor=palette.navy;
     // Keep every existing print copy and its hologram even if the user changes
     // series mode. Only active matching packs are used in the final queue.
@@ -311,5 +561,5 @@ globalThis.MNC_RULES_CARD=(()=>{
     return c;
   }
   return {is,isCopy,master,linked,draft,record,packList,packCopies,prepareCopies,copyForPack,number,serialForPack,
-    effective,hasHolo,visibleHolo,repeatedHolo,batchPending,structuralIssues,preflight,issues,runIssues,paint,addLayers,canvas,backKey,printAssetIds,save,MIN_SIZE,MAX_SIZE};
+    effective,hasHolo,visibleHolo,repeatedHolo,batchPending,structuralIssues,preflight,issues,runIssues,paint,addLayers,canvas,backKey,printAssetIds,save,MIN_SIZE,MAX_SIZE,MAX_PARTS,partCount,partIndex,partForCard,editPart,partFrom,newPart,serialLabels,ensureFive,draftParts};
 })();
